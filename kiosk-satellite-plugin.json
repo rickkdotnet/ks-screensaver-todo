@@ -1,0 +1,710 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "screensaver-todo-probe",
+  "name": "Screensaver To-do",
+  "version": "0.4.17",
+  "minAndroidSdk": 26,
+  "minAppVersion": "2026.12.29",
+  "entryClass": "todoprobe.ks.TodoProbe",
+  "description": "A shared screensaver card for Home Assistant calendars and open to-dos.",
+  "author": "Rick",
+  "license": "Apache-2.0",
+  "capabilities": [
+    "overlay",
+    "ha",
+    "host.read"
+  ],
+  "settings": [
+    {
+      "key": "clock",
+      "type": "select",
+      "title": "Clock format",
+      "default": "12-hour",
+      "options": [
+        "12-hour",
+        "24-hour"
+      ],
+      "group": "General",
+      "description": "Time format for agenda events and to-dos with a deadline time."
+    },
+    {
+      "key": "whenEmpty",
+      "type": "select",
+      "title": "When there is nothing to show",
+      "default": "Hide the card",
+      "options": [
+        "Hide the card",
+        "Nothing to show",
+        "All done for today",
+        "Custom"
+      ],
+      "group": "General",
+      "description": "Applies when no agenda events or to-dos remain visible after filtering. Read errors do not count as an empty result."
+    },
+    {
+      "key": "emptyMessage",
+      "type": "string",
+      "title": "Message",
+      "default": "",
+      "group": "General",
+      "visibleWhen": {
+        "key": "whenEmpty",
+        "equals": "Custom"
+      },
+      "description": "Message to show when there is nothing to display."
+    },
+    {
+      "key": "tapAction",
+      "type": "action",
+      "title": "Tap action",
+      "default": {},
+      "group": "Display",
+      "description": "Run a Kiosk Satellite action when you tap the screensaver card. Leave unset to pass taps through. Preview does not run actions."
+    },
+    {
+      "key": "visibilitySwitch",
+      "type": "entity",
+      "title": "Visibility switch (Home Assistant)",
+      "default": "",
+      "group": "Display",
+      "description": "Optional: choose an ESPHome switch.* or a Home Assistant input_boolean.*. On allows this card; off or unavailable hides it. Clear to use normal behavior."
+    },
+    {
+      "key": "lists",
+      "type": "list",
+      "title": "To-do lists",
+      "group": "To-do",
+      "addTitle": "Add to-do list",
+      "maxItems": 6,
+      "row": {
+        "title": "entity",
+        "subtitle": "name",
+        "icon": "icon"
+      },
+      "default": [],
+      "description": "Select up to six Home Assistant to-do lists. Leave empty to show no to-dos.",
+      "fields": [
+        {
+          "key": "entity",
+          "type": "entity",
+          "title": "To-do list (select a todo.* entity)",
+          "required": true
+        },
+        {
+          "key": "name",
+          "type": "string",
+          "title": "Name",
+          "default": "",
+          "description": "Optional list label on to-do rows."
+        },
+        {
+          "key": "icon",
+          "type": "icon",
+          "title": "Icon",
+          "default": "",
+          "description": "Shown before each to-do's title, in this list's color. Leave empty for no icon."
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "title": "Color",
+          "default": "#4FA3E0",
+          "description": "The accent bar, name and icon color."
+        },
+        {
+          "key": "filters",
+          "type": "list",
+          "title": "Hide to-dos",
+          "addTitle": "Add filter",
+          "default": [],
+          "maxItems": 16,
+          "row": {
+            "title": "text",
+            "subtitle": "mode"
+          },
+          "description": "Hide to-dos whose title matches any rule. Matches ignore case.",
+          "fields": [
+            {
+              "key": "mode",
+              "type": "select",
+              "title": "Match",
+              "options": [
+                "Prefix",
+                "Suffix",
+                "Contains"
+              ],
+              "default": "Prefix",
+              "description": "Prefix matches the start; Suffix matches the end. Contains finds text or a tag anywhere, such as [private] or 🔒."
+            },
+            {
+              "key": "text",
+              "type": "string",
+              "title": "Text",
+              "default": "",
+              "description": "Your marker, including punctuation or emoji: Private:, personal-, -personal, [private], 🔒 or 👦. Text is literal, not a regular expression. Spaces at the ends are ignored; repeated spaces and line breaks match a single space."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "days",
+      "type": "number",
+      "title": "Days ahead (due dates)",
+      "default": 3,
+      "min": 1,
+      "max": 7,
+      "step": 1,
+      "unit": "days",
+      "group": "To-do",
+      "description": "Today included. Overdue and undated to-dos are always eligible."
+    },
+    {
+      "key": "maxTasks",
+      "type": "number",
+      "title": "Maximum to-dos",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "group": "To-do",
+      "description": "Maximum visible to-dos across all lists."
+    },
+    {
+      "key": "showDescription",
+      "type": "boolean",
+      "title": "Show description",
+      "default": false,
+      "group": "To-do",
+      "description": "Show the to-do description on a separate line. To-do items have no standard location field."
+    },
+    {
+      "key": "calendars",
+      "type": "list",
+      "title": "Calendars",
+      "group": "Agenda",
+      "addTitle": "Add calendar",
+      "maxItems": 6,
+      "row": {
+        "title": "calendar",
+        "subtitle": "name",
+        "icon": "icon"
+      },
+      "default": [],
+      "description": "Select up to six calendars, each with its own name, icon, color, and filters.",
+      "fields": [
+        {
+          "key": "calendar",
+          "type": "entity",
+          "title": "Calendar (calendar.*)",
+          "required": true
+        },
+        {
+          "key": "name",
+          "type": "string",
+          "title": "Name",
+          "default": "",
+          "description": "Shown after each event's time, in this calendar's color. Empty for none."
+        },
+        {
+          "key": "icon",
+          "type": "icon",
+          "title": "Icon",
+          "default": "",
+          "description": "Shown before each event's title, in this calendar's color. Empty for none."
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "title": "Color",
+          "default": "#4FA3E0",
+          "description": "The accent bar, name and icon color."
+        },
+        {
+          "key": "filters",
+          "type": "list",
+          "title": "Hide events",
+          "addTitle": "Add filter",
+          "default": [],
+          "maxItems": 16,
+          "row": {
+            "title": "text",
+            "subtitle": "mode"
+          },
+          "description": "Hide events from this calendar when any rule matches their title, including in preview. Matches ignore case. Blank rules do nothing. Up to 16 filters.",
+          "fields": [
+            {
+              "key": "mode",
+              "type": "select",
+              "title": "Match",
+              "options": [
+                "Prefix",
+                "Suffix",
+                "Contains"
+              ],
+              "default": "Prefix",
+              "description": "Prefix matches the start; Suffix matches the end. Contains finds text or a tag anywhere, such as [private] or 🔒."
+            },
+            {
+              "key": "text",
+              "type": "string",
+              "title": "Text",
+              "default": "",
+              "description": "Your marker, including punctuation or emoji: Private:, personal-, -personal, [private], 🔒 or 👦. Text is literal, not a regular expression. Spaces at the ends are ignored; repeated spaces and line breaks match a single space."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "agendaDays",
+      "type": "number",
+      "title": "Days ahead",
+      "default": 3,
+      "min": 1,
+      "max": 7,
+      "step": 1,
+      "unit": "days",
+      "group": "Agenda",
+      "description": "Show events starting within this many days, today included."
+    },
+    {
+      "key": "maxEvents",
+      "type": "number",
+      "title": "Maximum events",
+      "default": 5,
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "group": "Agenda",
+      "description": "The most events listed at once."
+    },
+    {
+      "key": "showLocation",
+      "type": "boolean",
+      "title": "Show location",
+      "default": false,
+      "group": "Agenda",
+      "description": "Add each event's location on its own line under the time."
+    },
+    {
+      "key": "endTime",
+      "type": "boolean",
+      "title": "Show end time",
+      "default": true,
+      "group": "Agenda",
+      "description": "6:30 PM - 8:00 PM instead of 6:30 PM."
+    },
+    {
+      "key": "dateColumn",
+      "type": "boolean",
+      "title": "Date column",
+      "default": true,
+      "group": "Display",
+      "description": "Group dated to-dos by deadline with a date column instead of headings."
+    },
+    {
+      "key": "dateAlign",
+      "type": "select",
+      "title": "Date alignment",
+      "default": "Center",
+      "options": [
+        "Left",
+        "Center",
+        "Right"
+      ],
+      "group": "Display",
+      "visibleWhen": {
+        "key": "dateColumn",
+        "equals": true
+      },
+      "description": "How the weekday, day and month line up in the date column."
+    },
+    {
+      "key": "undatedHeading",
+      "type": "string",
+      "title": "Heading for to-dos without a deadline",
+      "group": "Display",
+      "default": "",
+      "description": "Leave empty to hide the heading."
+    },
+    {
+      "key": "undatedOrder",
+      "type": "select",
+      "title": "To-dos without a deadline",
+      "group": "Display",
+      "options": [
+        "Above",
+        "Below"
+      ],
+      "default": "Below",
+      "description": "Place undated to-dos above or below dated items. This order also applies to the to-do limit."
+    },
+    {
+      "key": "accentBar",
+      "type": "boolean",
+      "title": "Accent bar",
+      "default": true,
+      "group": "Display",
+      "description": "A line beside each to-do in its list color."
+    },
+    {
+      "key": "timeIcon",
+      "type": "boolean",
+      "title": "Clock icon",
+      "default": true,
+      "group": "Display",
+      "description": "Show an icon before the deadline time."
+    },
+    {
+      "key": "relativeTime",
+      "type": "boolean",
+      "title": "Relative deadline",
+      "default": true,
+      "group": "Display",
+      "description": "Shows when a to-do is due or overdue."
+    },
+    {
+      "key": "relativeRight",
+      "type": "boolean",
+      "title": "Right-align relative time",
+      "group": "Display",
+      "default": false,
+      "visibleWhen": {
+        "key": "relativeTime",
+        "equals": true
+      }
+    },
+    {
+      "key": "textShadow",
+      "type": "boolean",
+      "title": "Text shadow",
+      "group": "Display",
+      "default": false,
+      "description": "Add a dark drop shadow to all text on the card."
+    },
+
+    {
+      "key": "titleLines",
+      "type": "number",
+      "title": "Title lines",
+      "default": 2,
+      "min": 1,
+      "max": 3,
+      "step": 1,
+      "group": "Display",
+      "description": "How long titles fit: 1 keeps each title on one line and ends it with an ellipsis (…) when it runs out of room; 2 or 3 let it wrap to that many lines first."
+    },
+    {
+      "key": "weekdaySize",
+      "type": "number",
+      "title": "Weekday",
+      "default": 15,
+      "min": 8,
+      "max": 30,
+      "step": 1,
+      "unit": "sp",
+      "group": "Text sizes",
+      "description": "Wed in the date column.",
+      "visibleWhen": {
+        "key": "dateColumn",
+        "equals": true
+      }
+    },
+    {
+      "key": "daySize",
+      "type": "number",
+      "title": "Day number",
+      "default": 34,
+      "min": 12,
+      "max": 60,
+      "step": 1,
+      "unit": "sp",
+      "group": "Text sizes",
+      "description": "21 in the date column.",
+      "visibleWhen": {
+        "key": "dateColumn",
+        "equals": true
+      }
+    },
+    {
+      "key": "monthSize",
+      "type": "number",
+      "title": "Month",
+      "default": 13,
+      "min": 8,
+      "max": 30,
+      "step": 1,
+      "unit": "sp",
+      "group": "Text sizes",
+      "description": "OCT in the date column.",
+      "visibleWhen": {
+        "key": "dateColumn",
+        "equals": true
+      }
+    },
+    {
+      "key": "headingSize",
+      "type": "number",
+      "title": "Day heading",
+      "default": 13,
+      "min": 8,
+      "max": 30,
+      "step": 1,
+      "unit": "sp",
+      "group": "Text sizes",
+      "description": "Today, Tomorrow or the date above each day.",
+      "visibleWhen": {
+        "key": "dateColumn",
+        "equals": false
+      }
+    },
+    {
+      "key": "eventSize",
+      "type": "number",
+      "title": "To-do title",
+      "default": 17,
+      "min": 8,
+      "max": 36,
+      "step": 1,
+      "unit": "sp",
+      "group": "Text sizes",
+      "description": "Each to-do title."
+    },
+    {
+      "key": "detailSize",
+      "type": "number",
+      "title": "Deadline and description",
+      "default": 14,
+      "min": 8,
+      "max": 30,
+      "step": 1,
+      "unit": "sp",
+      "group": "Text sizes",
+      "description": "Deadline, list name and to-do description."
+    },
+    {
+      "key": "relativeSize",
+      "type": "number",
+      "title": "Relative deadline",
+      "default": 14,
+      "min": 8,
+      "max": 30,
+      "step": 1,
+      "unit": "sp",
+      "group": "Text sizes",
+      "description": "Size of the relative deadline.",
+      "visibleWhen": {
+        "key": "relativeTime",
+        "equals": true
+      }
+    },
+    {
+      "key": "customTextColors",
+      "type": "boolean",
+      "title": "Use custom text colors",
+      "group": "Text colors",
+      "default": false,
+      "description": "Override the daytime text colors. Night colors still follow Kiosk Satellite."
+    },
+    {
+      "key": "weekdayColor",
+      "type": "color",
+      "title": "Weekday",
+      "group": "Text colors",
+      "default": "#FFFFFF",
+      "visibleWhen": {
+        "key": "customTextColors",
+        "equals": true
+      }
+    },
+    {
+      "key": "dayColor",
+      "type": "color",
+      "title": "Day number",
+      "group": "Text colors",
+      "default": "#FFFFFF",
+      "visibleWhen": {
+        "key": "customTextColors",
+        "equals": true
+      }
+    },
+    {
+      "key": "monthColor",
+      "type": "color",
+      "title": "Month",
+      "group": "Text colors",
+      "default": "#D0D0D0",
+      "visibleWhen": {
+        "key": "customTextColors",
+        "equals": true
+      }
+    },
+    {
+      "key": "headingColor",
+      "type": "color",
+      "title": "Day heading",
+      "group": "Text colors",
+      "default": "#D0D0D0",
+      "visibleWhen": {
+        "key": "customTextColors",
+        "equals": true
+      }
+    },
+    {
+      "key": "eventColor",
+      "type": "color",
+      "title": "To-do title",
+      "group": "Text colors",
+      "default": "#FFFFFF",
+      "visibleWhen": {
+        "key": "customTextColors",
+        "equals": true
+      }
+    },
+    {
+      "key": "detailColor",
+      "type": "color",
+      "title": "Deadline and description",
+      "group": "Text colors",
+      "default": "#4FA3E0",
+      "visibleWhen": {
+        "key": "customTextColors",
+        "equals": true
+      }
+    },
+    {
+      "key": "relativeColor",
+      "type": "color",
+      "title": "Relative deadline",
+      "group": "Text colors",
+      "default": "#D0D0D0",
+      "visibleWhen": {
+        "key": "customTextColors",
+        "equals": true
+      }
+    },
+    {
+      "key": "corner",
+      "type": "select",
+      "title": "Position",
+      "default": "Top right",
+      "options": [
+        "Top left",
+        "Top middle",
+        "Top right",
+        "Left middle",
+        "Center",
+        "Right middle",
+        "Bottom left",
+        "Bottom middle",
+        "Bottom right",
+        "Custom"
+      ],
+      "group": "Layout",
+      "description": "Position of the to-do overlay. Choose Custom for exact coordinates."
+    },
+    {
+      "key": "x",
+      "type": "number",
+      "title": "X",
+      "default": 24,
+      "min": 0,
+      "max": 4096,
+      "step": 1,
+      "unit": "dp",
+      "input": "field",
+      "group": "Layout",
+      "visibleWhen": {
+        "key": "corner",
+        "equals": "Custom"
+      },
+      "description": "From the left edge of the screen to the card, in dp. Kiosk Satellite stops the card at the screen edge, so a value too large for the screen leaves it against the far side."
+    },
+    {
+      "key": "y",
+      "type": "number",
+      "title": "Y",
+      "default": 24,
+      "min": 0,
+      "max": 4096,
+      "step": 1,
+      "unit": "dp",
+      "input": "field",
+      "group": "Layout",
+      "visibleWhen": {
+        "key": "corner",
+        "equals": "Custom"
+      },
+      "description": "From the top edge of the screen to the card, in dp. Kiosk Satellite stops the card at the screen edge, so a value too large for the screen leaves it against the far side."
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "title": "Size",
+      "default": 100,
+      "min": 60,
+      "max": 200,
+      "step": 10,
+      "unit": "%",
+      "group": "Layout",
+      "description": "Scales the whole card, text sizes included."
+    },
+    {
+      "key": "maxWidth",
+      "type": "number",
+      "title": "Maximum width",
+      "default": 0,
+      "min": 0,
+      "max": 4096,
+      "step": 1,
+      "unit": "dp",
+      "input": "field",
+      "group": "Layout",
+      "description": "Requested card width in dp, limited by available screen space. 0 uses the standard agenda-style to-do column, limited by available screen space."
+    },
+    {
+      "key": "opacity",
+      "type": "number",
+      "title": "Background opacity",
+      "default": 55,
+      "min": 0,
+      "max": 90,
+      "step": 5,
+      "unit": "%",
+      "group": "Layout",
+      "description": "How dark the card behind the text is. 0 draws text only."
+    }
+  ],
+  "commands": [
+    {
+      "id": "preview",
+      "title": "Show preview"
+    },
+    {
+      "id": "hide",
+      "title": "Hide preview"
+    }
+  ],
+  "groups": [
+    {
+      "title": "To-do"
+    },
+    {
+      "title": "Agenda"
+    },
+    {
+      "title": "Display"
+    },
+    {
+      "title": "Text sizes"
+    },
+    {
+      "title": "Text colors"
+    },
+    {
+      "title": "Layout"
+    }
+  ]
+}

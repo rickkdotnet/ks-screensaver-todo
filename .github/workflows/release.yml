@@ -1,0 +1,36 @@
+name: Release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify published release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build, test and validate
+        run: bash tools/release.sh "$GITHUB_REF_NAME"
+      - name: Attach verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          package="dist/screensaver-todo-probe-${GITHUB_REF_NAME#v}.zip"
+          gh release upload "$GITHUB_REF_NAME" "$package" "$package.sha256" dist/kiosk-satellite-plugin.json --clobber
