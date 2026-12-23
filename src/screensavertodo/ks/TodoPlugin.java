@@ -18,7 +18,8 @@ public final class TodoPlugin implements KioskPlugin {
     private PluginHost host;
     private Map<String, Object> settings;
     private final Map<String, Map<?, ?>> lists = new LinkedHashMap<>();
-    private boolean active, preview, blocked, busy;
+    private boolean active, preview, blocked, saverKnown, playerShown;
+    private Batch reading;
     private int revision, saverRevision;
     private static final String HA = "ks.ha.subscription.";
     private final Map<String, String> subscriptions = new LinkedHashMap<>();
@@ -92,6 +93,7 @@ public final class TodoPlugin implements KioskPlugin {
 
     private void appearance(Map<?, ?> data) {
         boolean was = eligible();
+        playerShown = Boolean.TRUE.equals(data.get("nowPlaying"));
         // Now Playing is reported for both the full-screen and shared layouts.
         boolean playerCoversSaver = Boolean.TRUE.equals(data.get("nowPlaying"))
             && !Boolean.TRUE.equals(data.get("nowPlayingShared"));
@@ -106,6 +108,7 @@ public final class TodoPlugin implements KioskPlugin {
         night = next;
         if (was != eligible()) restart();
         else if (recolor && eligible() && displayed != null) render(displayed);
+        publishStatus();
     }
 
     @Override public synchronized void onEvent(String event, Map<String, Object> payload) {
@@ -149,15 +152,18 @@ public final class TodoPlugin implements KioskPlugin {
     }
 
     private void setActive(boolean value) {
-        if (active == value) return;
+        saverKnown = true;
+        if (active == value) { publishStatus(); return; }
         active = value;
         if (!preview) restart();
+        publishStatus();
     }
 
     private boolean eligible() { return visibilityAllowed && (preview || active && !blocked); }
 
     @Override public synchronized void stop() {
         cancelPoll();
+        cancelRender();
         if (requests != null) requests.clear();
         revision++;
         saverRevision++;
@@ -168,16 +174,23 @@ public final class TodoPlugin implements KioskPlugin {
         subscriptions.clear();
         liveErrors.clear();
         refreshPending = false;
-        active = preview = blocked = busy = false;
+        active = preview = blocked = saverKnown = playerShown = false;
+        reading = null;
         appearanceRevision = 0;
         night = null;
         displayed = shown = null;
         shownTap = null;
+        lastStatus = null;
+        publishedStatus = null;
+        nextOverlayAt = Long.MIN_VALUE;
     }
 
     private void restart() {
         shownTap = null;
         cancelPoll();
+        cancelRender();
+        if (requests != null) requests.discardQueued();
+        reading = null;
         revision++;
         stopFollowing();
         refreshPending = false;
@@ -204,8 +217,25 @@ public final class TodoPlugin implements KioskPlugin {
     }
 
     private void reportStatus(String message, boolean error) {
-        // Diagnostic build: isolate host status snapshots from overlay changes.
-        if (sendStatus) host.status(message, error);
+        if (host == null) return;
+        if (!message.equals(lastStatus) || error != lastStatusError) {
+            lastStatus = message;
+            lastStatusError = error;
+            if (error) host.log(message);
+        }
+        publishStatus();
+    }
+
+    private void publishStatus() {
+        // Some KS releases rebuild the player on a plugin-state broadcast, closing
+        // Now Playing and its screensaver. Defer host status writes until both are
+        // gone; errors still reach the log immediately and the card keeps its warning.
+        // Do not publish during startup before the initial screensaver read either.
+        if (host == null || !sendStatus || !saverKnown || active || playerShown || lastStatus == null
+                || lastStatus.equals(publishedStatus) && lastStatusError == publishedStatusError) return;
+        host.status(lastStatus, lastStatusError);
+        publishedStatus = lastStatus;
+        publishedStatusError = lastStatusError;
     }
 
     private void stopFollowing() {
@@ -268,7 +298,12 @@ public final class TodoPlugin implements KioskPlugin {
         }
     }
 
-    interface PollTimer { void schedule(Runnable task, long delay); void cancel(Runnable task); }
+    interface PollTimer {
+        void schedule(Runnable task, long delay);
+        void cancel(Runnable task);
+        default long monotonicMillis() { return System.nanoTime() / 1_000_000L; }
+        default java.time.ZonedDateTime now() { return java.time.ZonedDateTime.now(); }
+    }
     private static PollTimer androidTimer() {
         return new PollTimer() {
             private android.os.Handler handler;
@@ -283,8 +318,15 @@ public final class TodoPlugin implements KioskPlugin {
     private Runnable poll;
     private final boolean sendStatus;
     private final HaRequests requests;
-    public TodoPlugin() { this(androidTimer(), false, true); }
-    TodoPlugin(PollTimer timer) { this(timer, true, false); }
+    private String lastStatus;
+    private boolean lastStatusError;
+    private String publishedStatus;
+    private boolean publishedStatusError;
+    private Runnable renderTick;
+    private long nextOverlayAt = Long.MIN_VALUE;
+    private long renderBackoff = 1_000;
+    public TodoPlugin() { this(androidTimer(), true, true); }
+    TodoPlugin(PollTimer timer) { this(timer, true, true); }
     TodoPlugin(PollTimer timer, boolean sendStatus, boolean paceRequests) {
         this.timer = timer;
         this.sendStatus = sendStatus;
@@ -317,39 +359,52 @@ public final class TodoPlugin implements KioskPlugin {
     }
     private void schedulePoll() {
         if (poll != null || !eligible()) return;
-        boolean needsPoll = lists.keySet().stream().anyMatch(id -> id.startsWith("calendar.")
-            || id.matches("todo[.][a-z0-9_]+") && !subscriptions.containsValue(id));
-        if (!needsPoll) return;
+        if (lists.isEmpty()) return;
         int current = revision;
-        poll = () -> {
-            synchronized (this) {
-                if (host == null || revision != current || !eligible()) return;
-                poll = null;
-                refreshPending = true;
-                launch();
-                schedulePoll();
+        poll = new Runnable() {
+            @Override public void run() {
+                synchronized (TodoPlugin.this) {
+                    if (poll != this || host == null || revision != current || !eligible()) return;
+                    poll = null;
+                    // Reevaluate time-filtered visibility even when no view exists. Healthy
+                    // to-do subscriptions need no extra HA read just because time passed.
+                    if (displayed != null) render(displayed);
+                    if (needsPoll()) {
+                        refreshPending = true;
+                        launch();
+                    }
+                    schedulePoll();
+                }
             }
         };
         timer.schedule(poll, 60_000);
     }
 
+    private boolean needsPoll() {
+        return lists.keySet().stream().anyMatch(id -> id.startsWith("calendar.")
+            || id.matches("todo[.][a-z0-9_]+") && (!subscriptions.containsValue(id) || liveErrors.containsKey(id)
+                || displayed != null && displayed.failedSources.contains(id)));
+    }
+
     private void liveFailure(String id, String error) {
         liveErrors.put(id, error);
         schedulePoll();
+        if (displayed != null) render(displayed);
         reportStatus(liveStatus(), true);
     }
 
     private String liveStatus() {
         String status = "To-do updates: " + pushes + " · Calendar snapshots: " + calendarSnapshots.size()
-            + " · Calendar updates: " + calendarPushes + (poll == null ? "" : " · Poll: 60s");
+            + " · Calendar updates: " + calendarPushes + (poll == null || !needsPoll() ? "" : " · Poll: 60s");
         return liveErrors.isEmpty() ? status : status + " · " + liveErrors;
     }
 
     // Coalesce events while a batch is running; keep the existing card during a live refresh.
     private void launch() {
-        if (busy || !eligible() || !refreshPending) return;
+        if (reading != null || !eligible() || !refreshPending) return;
         refreshPending = false;
-        read(new Batch(revision, lists, settings), 0);
+        reading = new Batch(revision, lists, settings, timer.now());
+        read(reading, 0);
     }
 
     private static final class Batch {
@@ -358,13 +413,14 @@ public final class TodoPlugin implements KioskPlugin {
         final List<String> ids;
         final List<Task> tasks = new ArrayList<>();
         final List<String> failed = new ArrayList<>();
+        final java.util.Set<String> failedSources = new java.util.HashSet<>();
         final List<AgendaEvent> events = new ArrayList<>();
         final Map<String, List<Task>> todoResults = new LinkedHashMap<>();
         final Map<String, List<AgendaEvent>> calendarResults = new LinkedHashMap<>();
         final java.time.ZonedDateTime from, until;
-        Batch(int revision, Map<String, Map<?, ?>> lists, Map<String, Object> settings) {
-            java.time.ZoneId zone = java.time.ZoneId.systemDefault();
-            java.time.LocalDate today = java.time.LocalDate.now(zone);
+        Batch(int revision, Map<String, Map<?, ?>> lists, Map<String, Object> settings, java.time.ZonedDateTime now) {
+            java.time.ZoneId zone = now.getZone();
+            java.time.LocalDate today = now.toLocalDate();
             from = today.atStartOfDay(zone);
             until = today.plusDays(number(settings.get("agendaDays"), 3, 1, 7)).atStartOfDay(zone);
             this.revision = revision;
@@ -376,14 +432,17 @@ public final class TodoPlugin implements KioskPlugin {
             for (int i = 0; i < tasks.size(); i++) {
                 Task a = tasks.get(i), b = other.tasks.get(i);
                 if (!a.title.equals(b.title) || !a.description.equals(b.description) || !a.style.equals(b.style)
-                        || !java.util.Objects.equals(a.date, b.date) || !java.util.Objects.equals(a.time, b.time)) return false;
+                        || !java.util.Objects.equals(a.date, b.date) || !java.util.Objects.equals(a.time, b.time)
+                        || !java.util.Objects.equals(a.instant, b.instant)) return false;
             }
             return true;
         }
     }
 
     private void read(Batch batch, int index) {
+        if (host == null || batch.revision != revision || reading != batch) return;
         if (index >= batch.ids.size()) {
+            reading = null;
             render(batch);
             renewCalendarWatches(batch);
             launch();
@@ -397,19 +456,15 @@ public final class TodoPlugin implements KioskPlugin {
             return;
         }
         PluginHost session = host;
-        busy = true;
         request(done -> {
-            if (host != session || batch.revision != revision) {
+            if (host != session || batch.revision != revision || reading != batch) {
                 done.run();
-                if (host == session) { busy = false; launch(); }
                 return;
             }
             try {
                 session.haCall(calendar ? calendarMessage(id, batch.from, batch.until) : message(id), (ok, data, error) -> { synchronized (this) {
                     done.run();
-                    if (host != session) return;
-                    busy = false;
-                    if (batch.revision != revision) { launch(); return; }
+                    if (host != session || batch.revision != revision || reading != batch) return;
                     if (calendar) {
                         List<AgendaEvent> parsed = ok ? events(data, id, batch.from.getZone()) : null;
                         if (parsed == null) keepLast(batch, id, ok ? "unexpected response" : error);
@@ -423,7 +478,7 @@ public final class TodoPlugin implements KioskPlugin {
                 }});
             } catch (RuntimeException ex) {
                 done.run();
-                busy = false;
+                if (host != session || batch.revision != revision || reading != batch) return;
                 keepLast(batch, id, ex.getMessage());
                 read(batch, index + 1);
             }
@@ -432,6 +487,7 @@ public final class TodoPlugin implements KioskPlugin {
 
     private void keepLast(Batch batch, String id, String error) {
         batch.failed.add(id + ": " + error);
+        batch.failedSources.add(id);
         if (displayed == null || displayed.revision != batch.revision) return;
         List<Task> todos = displayed.todoResults.get(id);
         List<AgendaEvent> events = displayed.calendarResults.get(id);
@@ -439,21 +495,55 @@ public final class TodoPlugin implements KioskPlugin {
         if (events != null) { batch.calendarResults.put(id, events); batch.events.addAll(events); }
     }
 
+    private void cancelRender() {
+        if (renderTick != null) timer.cancel(renderTick);
+        renderTick = null;
+        renderBackoff = 1_000;
+    }
+
+    /** One trailing publication, always of the newest batch and appearance. */
+    private void scheduleRender(long delay) {
+        if (renderTick != null) return;
+        int current = revision;
+        PluginHost session = host;
+        renderTick = new Runnable() {
+            @Override public void run() {
+                synchronized (TodoPlugin.this) {
+                    if (renderTick != this || host != session || revision != current || !eligible()) return;
+                    renderTick = null;
+                    if (displayed != null) render(displayed);
+                }
+            }
+        };
+        timer.schedule(renderTick, delay);
+    }
+
     private void render(Batch batch) {
+        if (host == null || batch.revision != revision || !eligible()) return;
         displayed = batch;
+        if (renderTick != null) return;
         Map<String, Object> display = settings;
         TodoDisplay style = new TodoDisplay(display, night);
         CombinedRows rows = new CombinedRows(batch.tasks, batch.events, batch.lists, style);
-        List<Task> visible = rows.at(java.time.ZonedDateTime.now());
+        List<Task> visible = rows.at(timer.now());
         String empty = batch.failed.isEmpty() ? emptyMessage(display) : "";
-        String warning = batch.failed.isEmpty() ? "" : "Some sources could not be refreshed.";
+        String warning = !batch.failed.isEmpty() ? "Some sources could not be refreshed."
+            : liveErrors.isEmpty() ? "" : "Live updates unavailable; using refresh fallback.";
         try {
             if (!visible.isEmpty() || !empty.isEmpty() || !warning.isEmpty()) {
                 if (shown == null || !batch.sameContent(shown) || !empty.equals(shownEmpty)
                         || !warning.equals(shownWarning) || !java.util.Arrays.equals(night, shownNight)) {
+                    // The host's eight overlay changes/s limit is separate from HA's
+                    // request allowance. Five/s leaves headroom and keeps the final update.
+                    long now = timer.monotonicMillis();
+                    if (requests != null && nextOverlayAt != Long.MIN_VALUE && now < nextOverlayAt) {
+                        scheduleRender(nextOverlayAt - now);
+                        return;
+                    }
                     Object action = display.get("tapAction");
                     Tap tap = !preview && action instanceof Map<?, ?> && !((Map<?, ?>) action).isEmpty()
                         ? new Tap() : null;
+                    nextOverlayAt = now + 200;
                     host.showOverlay(KEY, style.spec(tap != null), (context, theme) -> new TodoCard(context, theme, rows, empty, warning, style, tap));
                     shownTap = tap;
                     shown = batch;
@@ -466,10 +556,13 @@ public final class TodoPlugin implements KioskPlugin {
                 host.hideOverlay(KEY);
                 shown = null;
             }
+            renderBackoff = 1_000;
             reportStatus((batch.failed.isEmpty() ? "Visible items: " + visible.size() : String.join("; ", batch.failed))
                 + " · " + liveStatus(), !batch.failed.isEmpty() || !liveErrors.isEmpty());
         } catch (RuntimeException ex) {
             reportStatus("Could not show card: " + ex.getMessage(), true);
+            scheduleRender(renderBackoff);
+            renderBackoff = Math.min(60_000, renderBackoff * 2);
         }
     }
 
@@ -532,6 +625,8 @@ public final class TodoPlugin implements KioskPlugin {
         final String title, description;
         final java.time.LocalDate date;
         final java.time.LocalTime time;
+        /** Timed deadline/event start; null for date-only, all-day and undated rows. */
+        final java.time.Instant instant;
         final Map<?, ?> style;
         final Agenda.Item event;
         Task(Agenda.Item event, java.time.LocalDate date, Map<?, ?> style) {
@@ -539,6 +634,7 @@ public final class TodoPlugin implements KioskPlugin {
             this.description = event.location;
             this.date = date;
             this.time = event.startTime;
+            this.instant = event.start;
             this.style = style;
             this.event = event;
         }
@@ -549,21 +645,51 @@ public final class TodoPlugin implements KioskPlugin {
             this.style = style;
             java.time.LocalDate day = null;
             java.time.LocalTime clock = null;
+            java.time.Instant deadline = null;
+            java.time.ZoneId zone = java.time.ZoneId.systemDefault();
             try {
                 if (due.length() == 10) day = java.time.LocalDate.parse(due);
                 else if (!due.isEmpty()) {
-                    java.time.LocalDateTime local;
                     try {
-                        local = java.time.OffsetDateTime.parse(due).atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDateTime();
+                        deadline = java.time.OffsetDateTime.parse(due).toInstant();
                     } catch (java.time.format.DateTimeParseException noOffset) {
-                        local = java.time.LocalDateTime.parse(due);
+                        // Local deadlines use the kiosk zone, including its DST gap/fold rules.
+                        deadline = java.time.LocalDateTime.parse(due).atZone(zone).toInstant();
                     }
+                    java.time.ZonedDateTime local = deadline.atZone(zone);
                     day = local.toLocalDate();
                     clock = local.toLocalTime();
                 }
             } catch (java.time.format.DateTimeParseException invalid) { /* Treat unsupported deadlines as undated. */ }
             date = day;
             time = clock;
+            instant = deadline;
+        }
+
+        private Task(Task original, java.time.ZonedDateTime local) {
+            title = original.title;
+            description = original.description;
+            style = original.style;
+            event = original.event;
+            instant = original.instant;
+            date = local.toLocalDate();
+            time = local.toLocalTime();
+        }
+
+        /** Refresh presentation after a zone change without reinterpreting a deadline's instant. */
+        Task inZone(java.time.ZoneId zone) {
+            if (event != null || instant == null) return this;
+            java.time.ZonedDateTime local = instant.atZone(zone);
+            return date.equals(local.toLocalDate()) && time.equals(local.toLocalTime()) ? this : new Task(this, local);
+        }
+
+        static java.util.Comparator<Task> order(boolean undatedFirst) {
+            java.util.Comparator<java.time.LocalDate> dates = undatedFirst
+                ? java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())
+                : java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder());
+            // Date-only and all-day rows lead their date; repeated wall-clock hours sort by instant.
+            return java.util.Comparator.comparing((Task t) -> t.date, dates)
+                .thenComparing(t -> t.instant, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()));
         }
     }
 
@@ -582,14 +708,17 @@ public final class TodoPlugin implements KioskPlugin {
     }
 
     static List<Task> visible(List<Task> tasks, java.time.LocalDate today, int days, int max, boolean undatedFirst) {
+        return visible(tasks, today.atStartOfDay(java.time.ZoneId.systemDefault()), days, max, undatedFirst);
+    }
+
+    static List<Task> visible(List<Task> tasks, java.time.ZonedDateTime now, int days, int max, boolean undatedFirst) {
         List<Task> result = new ArrayList<>();
-        for (Task task : tasks) {
-            if ((task.date == null || task.date.isBefore(today.plusDays(days))) && !hidden(task)) result.add(task);
+        java.time.LocalDate end = now.toLocalDate().plusDays(days);
+        for (Task original : tasks) {
+            Task task = original.inZone(now.getZone());
+            if ((task.date == null || task.date.isBefore(end)) && !hidden(task)) result.add(task);
         }
-        result.sort(java.util.Comparator.comparing((Task t) -> t.date,
-            undatedFirst ? java.util.Comparator.<java.time.LocalDate>nullsFirst(java.util.Comparator.naturalOrder())
-                : java.util.Comparator.<java.time.LocalDate>nullsLast(java.util.Comparator.naturalOrder())).thenComparing(t -> t.time,
-            java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())));
+        result.sort(Task.order(undatedFirst));
         return new ArrayList<>(result.subList(0, Math.min(max, result.size())));
     }
 
@@ -608,7 +737,8 @@ public final class TodoPlugin implements KioskPlugin {
             space = false;
             normalized.appendCodePoint(cp);
         }
-        return normalized.toString().toLowerCase(java.util.Locale.ROOT);
+        return java.text.Normalizer.normalize(normalized.toString().toLowerCase(java.util.Locale.ROOT),
+            java.text.Normalizer.Form.NFC);
     }
 
     private static boolean hidden(Task task) {

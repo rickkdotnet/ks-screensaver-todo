@@ -52,14 +52,17 @@ final class Agenda {
         /** The calendar entity, which picks the accent color. */
         final String calendar;
         final java.time.LocalTime startTime;
+        /** Preserve the repeated-hour offset when rows are merged with to-do deadlines. */
+        final Instant start;
 
-        Item(String title, String time, String relative, String location, String calendar, java.time.LocalTime startTime) {
+        Item(String title, String time, String relative, String location, String calendar, java.time.LocalTime startTime, Instant start) {
             this.title = title;
             this.time = time;
             this.relative = relative;
             this.location = location;
             this.calendar = calendar;
             this.startTime = startTime;
+            this.start = start;
         }
 
         @Override public String toString() { return title + " | " + time + " | " + relative; }
@@ -125,7 +128,8 @@ final class Agenda {
                 when = time.format(e.start.atZone(now.getZone()));
                 if (settings.endTime && e.end.isAfter(e.start)) when += " - " + time.format(e.end.atZone(now.getZone()));
             }
-            current.items.add(new Item(e.summary, when, relative(e, p.day, now), e.location, e.calendar, e.allDay ? null : e.start.atZone(now.getZone()).toLocalTime()));
+            current.items.add(new Item(e.summary, when, relative(e, p.day, now), e.location, e.calendar,
+                e.allDay ? null : e.start.atZone(now.getZone()).toLocalTime(), e.start));
         }
         return days;
     }

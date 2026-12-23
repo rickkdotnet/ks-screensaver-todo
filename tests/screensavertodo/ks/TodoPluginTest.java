@@ -59,10 +59,13 @@ public final class TodoPluginTest {
         TodoPlugin probe = new TodoPlugin(new TodoPlugin.PollTimer() {
             public void schedule(Runnable task, long delay) { check(delay == 60_000, "fallback poll interval"); poll[0] = task; }
             public void cancel(Runnable task) { if (task == poll[0]) poll[0] = null; }
-        });
+        }, true, false);
         PluginHost host = (PluginHost) Proxy.newProxyInstance(PluginHost.class.getClassLoader(),
             new Class<?>[] {PluginHost.class}, (proxy, method, args) -> {
-                if (method.getName().equals("haCall")) {
+                if (method.getName().equals("executeCommand")) {
+                    ((PluginHost.CommandCallback) args[2]).onResult(true,
+                        "isScreensaverActive".equals(args[0]) ? Boolean.FALSE : Map.of(), null);
+                } else if (method.getName().equals("haCall")) {
                     boolean ok = ++reads[0] != 2;
                     ((PluginHost.CommandCallback) args[1]).onResult(ok,
                         response(List.of(item("Cached to-do", ""))), ok ? null : "Offline");
@@ -160,7 +163,7 @@ public final class TodoPluginTest {
         check("get_events".equals(TodoPlugin.calendarMessage("calendar.test", now, now.plusDays(1)).get("service")), "calendar API request");
 
         TodoPlugin plugin = new TodoPlugin(new TodoPlugin.PollTimer() {
-            public void schedule(Runnable task, long delay) { throw new AssertionError("healthy to-do subscription does not poll"); }
+            public void schedule(Runnable task, long delay) { check(delay == 60_000, "healthy to-do keeps a local visibility timer"); }
             public void cancel(Runnable task) { }
         }, false, false);
         PluginHost.CommandCallback[] pending = new PluginHost.CommandCallback[1];
@@ -204,7 +207,7 @@ public final class TodoPluginTest {
                         ((PluginHost.CommandCallback) values[1]).onResult(true, null, null);
                         break;
                     case "hideOverlay": hides[0]++; shown[0] = false; break;
-                    case "status": throw new AssertionError("diagnostic build must not publish host status");
+                    case "status": throw new AssertionError("explicit silent test mode must not publish host status");
                     default: break;
                 }
                 return null;
@@ -335,7 +338,7 @@ public final class TodoPluginTest {
         TodoPlugin calendarPlugin = new TodoPlugin(new TodoPlugin.PollTimer() {
             public void schedule(Runnable task, long delay) { check(delay == 60_000, "calendar poll interval"); scheduled[0] = task; }
             public void cancel(Runnable task) { if (scheduled[0] == task) scheduled[0] = null; }
-        });
+        }, true, false);
         Map<String, Object> calendarConfig = new HashMap<>(config);
 
         String[] watch = {null};
@@ -345,7 +348,10 @@ public final class TodoPluginTest {
         boolean[] failAgenda = {false};
         PluginHost calendarHost = (PluginHost) Proxy.newProxyInstance(PluginHost.class.getClassLoader(),
             new Class<?>[] {PluginHost.class}, (proxy, method, values) -> {
-                if (method.getName().equals("haCall")) {
+                if (method.getName().equals("executeCommand")) {
+                    ((PluginHost.CommandCallback) values[2]).onResult(true,
+                        "isScreensaverActive".equals(values[0]) ? Boolean.FALSE : Map.of(), null);
+                } else if (method.getName().equals("haCall")) {
                     agendaReads[0]++;
                     check("calendar".equals(((Map<?, ?>) values[0]).get("domain")), "no to-do reads without selected lists");
                     ((PluginHost.CommandCallback) values[1]).onResult(!failAgenda[0], Collections.singletonMap("response",

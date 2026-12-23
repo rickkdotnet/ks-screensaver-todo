@@ -32,7 +32,9 @@ The plugin ID is `screensaver-todo`.
 
 ## Data and behavior
 
-The plugin uses Kiosk Satellite's existing Home Assistant connection to read the selected lists and calendars and subscribe to changes. No separate token, helper or external service is needed. Calendars are also refreshed every minute while the overlay is eligible to show. If a to-do subscription fails, the plugin falls back to minute polling. A failed read retains the last successful data for that source during the current display session and shows a warning. A user-configured tap action is executed by Kiosk Satellite.
+The plugin uses Kiosk Satellite's existing Home Assistant connection to read the selected lists and calendars and subscribe to changes. No separate token, helper or external service is needed. Calendars are also refreshed every minute while the overlay is eligible to show. If a to-do subscription fails or disconnects, the plugin falls back to minute polling. A local minute timer also reevaluates date-based visibility when the card is hidden, without extra Home Assistant reads for healthy to-do subscriptions. A failed read retains the last successful data for that source during the current display session, shows a warning, and is retried every minute until it succeeds, even when the subscription remains connected. Overlay updates are coalesced, and failed updates are retried with backoff. Failures are logged immediately and shown on the card where possible. Host status updates are deferred while the screensaver or Now Playing is active to avoid a Kiosk Satellite player-refresh issue, then resumed when those views close. A user-configured tap action is executed by Kiosk Satellite.
+
+Timed deadlines and appointments retain their actual instant for countdowns and chronological ordering across daylight-saving changes. Date-only deadlines stay date-only. Title filters normalize equivalent Unicode text, but they are display preferences, not an access-control mechanism.
 
 ## Build and test
 

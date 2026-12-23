@@ -12,7 +12,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.ArrayList;
@@ -69,9 +69,8 @@ final class TodoCard extends LinearLayout {
     }
 
     private void drawContent() {
-        java.time.ZonedDateTime clock = java.time.ZonedDateTime.now();
-        LocalDateTime now = clock.toLocalDateTime();
-        List<TodoPlugin.Task> visible = rows.at(clock);
+        ZonedDateTime now = ZonedDateTime.now();
+        List<TodoPlugin.Task> visible = rows.at(now);
         removeAllViews();
         if (visible.isEmpty() && empty.isEmpty() && warning.isEmpty()) { setVisibility(GONE); return; }
         setVisibility(VISIBLE);
@@ -134,7 +133,7 @@ final class TodoCard extends LinearLayout {
         return date;
     }
 
-    private LinearLayout taskRow(TodoPlugin.Task task, LocalDateTime now) {
+    private LinearLayout taskRow(TodoPlugin.Task task, ZonedDateTime now) {
         LinearLayout row = horizontal();
         int color = accent(task);
         if (style.flag("accentBar")) {
@@ -195,15 +194,15 @@ final class TodoCard extends LinearLayout {
         }
     }
 
-    static String relative(TodoPlugin.Task task, LocalDateTime now, CardStrings strings) {
+    static String relative(TodoPlugin.Task task, ZonedDateTime now, CardStrings strings) {
+        task = task.inZone(now.getZone());
+        if (task.instant != null && task.instant.isBefore(now.toInstant())) return strings.overdue();
         long days = ChronoUnit.DAYS.between(now.toLocalDate(), task.date);
         if (days < 0) return strings.overdue();
         if (days == 1) return strings.tomorrow();
         if (days > 1) return strings.days(days);
-        if (task.time == null) return strings.today();
-        LocalDateTime due = task.date.atTime(task.time);
-        if (due.isBefore(now)) return strings.overdue();
-        long minutes = ChronoUnit.MINUTES.between(now, due);
+        if (task.instant == null) return strings.today();
+        long minutes = ChronoUnit.MINUTES.between(now.toInstant(), task.instant);
         if (minutes == 0) return strings.now();
         return minutes < 60 ? strings.minutes(minutes) : strings.hours(minutes / 60);
     }

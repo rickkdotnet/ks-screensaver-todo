@@ -24,33 +24,40 @@ final class HaRequests {
         schedule();
     }
 
-    void clear() {
-        generation++;
+    /** Drop work that has not been sent, but keep accounting for requests already in flight. */
+    void discardQueued() {
         if (tick != null) timer.cancel(tick);
         tick = null;
         queue.clear();
+    }
+
+    void clear() {
+        generation++;
+        discardQueued();
         pending = 0;
     }
 
     private void schedule() {
         if (tick != null || pending >= MAX_PENDING || queue.isEmpty()) return;
         final int epoch = generation;
-        tick = () -> {
-            synchronized (lock) {
-                if (epoch != generation) return;
-                tick = null;
-                Consumer<Runnable> next = queue.removeFirst();
-                pending++;
-                next.accept(new Runnable() {
-                    private boolean finished;
-                    @Override public void run() {
-                        if (finished || epoch != generation) return;
-                        finished = true;
-                        pending--;
-                        schedule();
-                    }
-                });
-                schedule();
+        tick = new Runnable() {
+            @Override public void run() {
+                synchronized (lock) {
+                    if (tick != this || epoch != generation) return;
+                    tick = null;
+                    Consumer<Runnable> next = queue.removeFirst();
+                    pending++;
+                    next.accept(new Runnable() {
+                        private boolean finished;
+                        @Override public void run() {
+                            if (finished || epoch != generation) return;
+                            finished = true;
+                            pending--;
+                            schedule();
+                        }
+                    });
+                    schedule();
+                }
             }
         };
         timer.schedule(tick, SPACING_MS);

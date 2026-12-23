@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package screensavertodo.ks;
 
-import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,14 +29,12 @@ final class CombinedRows {
 
     List<TodoPlugin.Task> at(ZonedDateTime now) {
         boolean undatedFirst = display.undatedFirst();
-        List<TodoPlugin.Task> rows = TodoPlugin.visible(tasks, now.toLocalDate(), display.number("days", 3, 1, 7),
+        List<TodoPlugin.Task> rows = TodoPlugin.visible(tasks, now, display.number("days", 3, 1, 7),
             display.number("maxTasks", 5, 1, 10), undatedFirst);
         for (Agenda.Day day : Agenda.days(events, now, agenda)) {
             for (Agenda.Item event : day.items) rows.add(new TodoPlugin.Task(event, day.date, styles.get(event.calendar)));
         }
-        Comparator<LocalDate> dates = undatedFirst ? Comparator.nullsFirst(LocalDate::compareTo) : Comparator.nullsLast(LocalDate::compareTo);
-        rows.sort(Comparator.comparing((TodoPlugin.Task row) -> row.date, dates)
-            .thenComparing(row -> row.time, Comparator.nullsFirst(LocalTime::compareTo)));
+        rows.sort(TodoPlugin.Task.order(undatedFirst));
         return rows;
     }
 }
