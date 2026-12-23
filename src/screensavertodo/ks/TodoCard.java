@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package todoprobe.ks;
+package screensavertodo.ks;
 
 import android.content.Context;
 import android.graphics.Color;
@@ -71,7 +71,7 @@ final class TodoCard extends LinearLayout {
     private void drawContent() {
         java.time.ZonedDateTime clock = java.time.ZonedDateTime.now();
         LocalDateTime now = clock.toLocalDateTime();
-        List<TodoProbe.Task> visible = rows.at(clock);
+        List<TodoPlugin.Task> visible = rows.at(clock);
         removeAllViews();
         if (visible.isEmpty() && empty.isEmpty() && warning.isEmpty()) { setVisibility(GONE); return; }
         setVisibility(VISIBLE);
@@ -81,8 +81,8 @@ final class TodoCard extends LinearLayout {
             if (!empty.isEmpty()) addView(label(empty, "eventSize", 17, 500, ink, 3), below(0));
             return;
         }
-        Map<LocalDate, List<TodoProbe.Task>> groups = new LinkedHashMap<>();
-        for (TodoProbe.Task task : visible) groups.computeIfAbsent(task.date, d -> new ArrayList<>()).add(task);
+        Map<LocalDate, List<TodoPlugin.Task>> groups = new LinkedHashMap<>();
+        for (TodoPlugin.Task task : visible) groups.computeIfAbsent(task.date, d -> new ArrayList<>()).add(task);
         boolean dateColumn = style.flag("dateColumn");
         Map<LocalDate, View> dates = new LinkedHashMap<>();
         int dateWidth = dp(56);
@@ -96,7 +96,7 @@ final class TodoCard extends LinearLayout {
                 dates.put(day, date);
             }
         }
-        for (Map.Entry<LocalDate, List<TodoProbe.Task>> group : groups.entrySet()) {
+        for (Map.Entry<LocalDate, List<TodoPlugin.Task>> group : groups.entrySet()) {
             LocalDate day = group.getKey();
             LinearLayout row = horizontal();
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -110,7 +110,7 @@ final class TodoCard extends LinearLayout {
                 : day.equals(now.toLocalDate().plusDays(1)) ? strings.tomorrow()
                 : strings.weekday(day) + " " + day.getDayOfMonth() + " " + strings.month(day);
             if (!heading.isEmpty()) items.addView(label(heading, "headingSize", 13, 500, muted, 1));
-            for (TodoProbe.Task task : group.getValue()) items.addView(taskRow(task, now), below(items.getChildCount() == 0 ? 0 : 7));
+            for (TodoPlugin.Task task : group.getValue()) items.addView(taskRow(task, now), below(items.getChildCount() == 0 ? 0 : 7));
             row.addView(items, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
             addView(row, below(getChildCount() == 0 ? 0 : 12));
         }
@@ -134,7 +134,7 @@ final class TodoCard extends LinearLayout {
         return date;
     }
 
-    private LinearLayout taskRow(TodoProbe.Task task, LocalDateTime now) {
+    private LinearLayout taskRow(TodoPlugin.Task task, LocalDateTime now) {
         LinearLayout row = horizontal();
         int color = accent(task);
         if (style.flag("accentBar")) {
@@ -195,7 +195,7 @@ final class TodoCard extends LinearLayout {
         }
     }
 
-    static String relative(TodoProbe.Task task, LocalDateTime now, CardStrings strings) {
+    static String relative(TodoPlugin.Task task, LocalDateTime now, CardStrings strings) {
         long days = ChronoUnit.DAYS.between(now.toLocalDate(), task.date);
         if (days < 0) return strings.overdue();
         if (days == 1) return strings.tomorrow();
@@ -208,7 +208,7 @@ final class TodoCard extends LinearLayout {
         return minutes < 60 ? strings.minutes(minutes) : strings.hours(minutes / 60);
     }
 
-    private int accent(TodoProbe.Task task) {
+    private int accent(TodoPlugin.Task task) {
         if (style.night != null) return ink;
         Object color = task.style.get("color");
         try { if (color instanceof String) return Color.parseColor((String) color); }

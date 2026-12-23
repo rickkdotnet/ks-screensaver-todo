@@ -32,5 +32,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          package="dist/screensaver-todo-probe-${GITHUB_REF_NAME#v}.zip"
+          package="dist/screensaver-todo-${GITHUB_REF_NAME#v}.zip"
           gh release upload "$GITHUB_REF_NAME" "$package" "$package.sha256" dist/kiosk-satellite-plugin.json --clobber

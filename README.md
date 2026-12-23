@@ -2,11 +2,15 @@
 
 Show upcoming calendar events and open to-dos from [Home Assistant](https://www.home-assistant.io/) together on a [Kiosk Satellite](https://kiosksatellite.com/) screensaver. Requires Kiosk Satellite 2026.12.29 or later, Android 8.0 (API 26) or later, and a working Home Assistant connection configured in Kiosk Satellite.
 
+![Screensaver To-do showing demo calendar events and to-dos](docs/screenshot.jpg)
+
 ## Installation
 
 [![Install in Kiosk Satellite](https://kiosksatellite.com/img/badges/plugin-add.svg)](https://kiosksatellite.com/redirect/plugin/?repository=rickkdotnet/ks-screensaver-todo)
 
 Review and trust the plugin in Kiosk Satellite, then enable it in Plugin Manager. The button installs from GitHub once the first release and its assets are public.
+
+The plugin ID is `screensaver-todo`. If you installed an earlier development build under a different ID, install and configure this plugin as a new entry. Settings do not carry over between plugin IDs.
 
 ## Setup
 

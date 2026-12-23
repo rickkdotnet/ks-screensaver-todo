@@ -18,8 +18,8 @@ mkdir "$work/sdk" "$work/classes"
 tar -xzf "$work/sdk.tar.gz" -C "$work/sdk" --strip-components=1
 python3 "$work/sdk/tools/build.py" "$root" --android-platform 35
 classpath="dist/kiosk-plugin-sdk-1.jar:$ANDROID_HOME/platforms/android-35/android.jar"
-"$JAVA_HOME/bin/javac" -cp "$classpath" -d "$work/classes" src/todoprobe/ks/*.java tests/todoprobe/ks/*.java
-"$JAVA_HOME/bin/java" -Duser.language=nl -Duser.country=NL -cp "$work/classes:$classpath" todoprobe.ks.TodoProbeTest
+"$JAVA_HOME/bin/javac" -cp "$classpath" -d "$work/classes" src/screensavertodo/ks/*.java tests/screensavertodo/ks/*.java
+"$JAVA_HOME/bin/java" -Duser.language=nl -Duser.country=NL -cp "$work/classes:$classpath" screensavertodo.ks.TodoPluginTest
 PYTHONPATH="$work/sdk/tools" python3 - "$version" <<'PY'
 import json
 from pathlib import Path
@@ -31,4 +31,4 @@ package = Path('dist') / f"{manifest['id']}-{sys.argv[1]}.zip"
 validate_package(package.read_bytes(), manifest)
 print(f'Validated package: {package}')
 PY
-(cd dist && shasum -a 256 -c "screensaver-todo-probe-$version.zip.sha256")
+(cd dist && shasum -a 256 -c "screensaver-todo-$version.zip.sha256")

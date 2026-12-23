@@ -1,4 +1,4 @@
-package todoprobe.ks;
+package screensavertodo.ks;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -8,13 +8,13 @@ import java.util.function.Consumer;
 final class HaRequests {
     private static final int MAX_PENDING = 6;
     private static final long SPACING_MS = 75;
-    private final TodoProbe.PollTimer timer;
+    private final TodoPlugin.PollTimer timer;
     private final Object lock;
     private final Deque<Consumer<Runnable>> queue = new ArrayDeque<>();
     private Runnable tick;
     private int pending, generation;
 
-    HaRequests(TodoProbe.PollTimer timer, Object lock) {
+    HaRequests(TodoPlugin.PollTimer timer, Object lock) {
         this.timer = timer;
         this.lock = lock;
     }

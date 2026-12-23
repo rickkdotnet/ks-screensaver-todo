@@ -1,4 +1,4 @@
-package todoprobe.ks;
+package screensavertodo.ks;
 
 import java.lang.reflect.Proxy;
 import java.time.LocalDate;
@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import me.jxl.kiosk.plugins.PluginHost;
 
-public final class TodoProbeTest {
+public final class TodoPluginTest {
     private static void check(boolean ok, String label) {
         if (!ok) throw new AssertionError(label);
     }
@@ -29,7 +29,7 @@ public final class TodoProbeTest {
 
     private static void testRequestPacing() {
         Runnable[] tick = {null};
-        HaRequests queue = new HaRequests(new TodoProbe.PollTimer() {
+        HaRequests queue = new HaRequests(new TodoPlugin.PollTimer() {
             public void schedule(Runnable task, long delay) {
                 check(delay >= 60 && tick[0] == null, "one paced dispatch at a time");
                 tick[0] = task;
@@ -56,7 +56,7 @@ public final class TodoProbeTest {
     private static void testTodoFallback() throws ReflectiveOperationException {
         Runnable[] poll = {null};
         int[] reads = {0};
-        TodoProbe probe = new TodoProbe(new TodoProbe.PollTimer() {
+        TodoPlugin probe = new TodoPlugin(new TodoPlugin.PollTimer() {
             public void schedule(Runnable task, long delay) { check(delay == 60_000, "fallback poll interval"); poll[0] = task; }
             public void cancel(Runnable task) { if (task == poll[0]) poll[0] = null; }
         });
@@ -75,7 +75,7 @@ public final class TodoProbeTest {
         probe.execute("preview", Map.of());
         check(reads[0] == 1 && poll[0] != null, "a to-do-only card falls back to polling after subscription failure");
         poll[0].run();
-        java.lang.reflect.Field displayed = TodoProbe.class.getDeclaredField("displayed");
+        java.lang.reflect.Field displayed = TodoPlugin.class.getDeclaredField("displayed");
         displayed.setAccessible(true);
         Object batch = displayed.get(probe);
         java.lang.reflect.Field tasks = batch.getClass().getDeclaredField("tasks");
@@ -118,19 +118,19 @@ public final class TodoProbeTest {
         Map<String, String> rule = new HashMap<>();
         rule.put("mode", "Contains");
         rule.put("text", "  PRIVATE\u00A0  🛒\uFE0F NOTE  ");
-        List<TodoProbe.Task> tasks = TodoProbe.tasks(response(Arrays.asList(item("Far", "2026-12-10"),
+        List<TodoPlugin.Task> tasks = TodoPlugin.tasks(response(Arrays.asList(item("Far", "2026-12-10"),
             item("No date", ""), item("Overdue", "2026-11-30"), item("Private\t🛒\nNote", "2026-12-01"),
             item("Today", "2026-12-01T13:00:00"))), "todo.grocery",
             Collections.singletonMap("filters", Collections.singletonList(rule)));
-        List<TodoProbe.Task> visible = TodoProbe.visible(tasks, LocalDate.parse("2026-12-01"), 1, 2, false);
+        List<TodoPlugin.Task> visible = TodoPlugin.visible(tasks, LocalDate.parse("2026-12-01"), 1, 2, false);
         check(visible.size() == 2 && visible.get(0).title.equals("Overdue") && visible.get(1).title.equals("Today"), "filter before limit and sort by deadline");
-        check(TodoProbe.visible(tasks, LocalDate.parse("2026-12-01"), 1, 5, false).get(2).title.equals("No date"), "undated tasks remain visible");
-        check(TodoProbe.visible(tasks, LocalDate.parse("2026-12-01"), 1, 1, true).get(0).title.equals("No date"), "undated first before limit");
+        check(TodoPlugin.visible(tasks, LocalDate.parse("2026-12-01"), 1, 5, false).get(2).title.equals("No date"), "undated tasks remain visible");
+        check(TodoPlugin.visible(tasks, LocalDate.parse("2026-12-01"), 1, 1, true).get(0).title.equals("No date"), "undated first before limit");
         check(new TodoDisplay(Collections.singletonMap("undatedHeading", "   "), null).undatedHeading().isEmpty(), "blank heading hidden");
         check(new TodoDisplay(Collections.singletonMap("undatedHeading", " Later  "), null).undatedHeading().equals("Later"), "custom heading trimmed");
         check(new TodoDisplay(Collections.singletonMap("undatedOrder", "Boven"), null).undatedFirst(), "above setting");
         check(!new TodoDisplay(Collections.emptyMap(), null).undatedFirst(), "below by default");
-        check(TodoProbe.tasks(null, "todo.grocery", Collections.emptyMap()) == null, "invalid is not empty");
+        check(TodoPlugin.tasks(null, "todo.grocery", Collections.emptyMap()) == null, "invalid is not empty");
 
         java.time.ZonedDateTime now = java.time.ZonedDateTime.parse("2026-12-01T10:00:00+01:00");
         Map<String, Object> calendar = new HashMap<>();
@@ -145,7 +145,7 @@ public final class TodoProbeTest {
         AgendaEvent meeting = AgendaEvent.parse(raw, now.getZone(), "calendar.test");
         CombinedRows combined = new CombinedRows(tasks, Collections.singletonList(meeting),
             Collections.singletonMap("calendar.test", calendar), new TodoDisplay(config, null));
-        List<TodoProbe.Task> mixed = combined.at(now);
+        List<TodoPlugin.Task> mixed = combined.at(now);
         check(mixed.get(0).title.equals("Overdue") && mixed.get(1).title.equals("Meeting")
             && mixed.get(2).title.equals("Today"), "appointments and tasks interleave by date and time");
         check(mixed.get(1).event.time.equals("12:00 - 12:30"), "agenda end time and shared clock format");
@@ -157,9 +157,9 @@ public final class TodoProbeTest {
         check(new CombinedRows(Collections.emptyList(), List.of(meeting), Map.of("calendar.test", calendar), display12)
             .at(now).get(0).event.time.equals("12:00 PM - 12:30 PM"), "12-hour agenda clock without any to-do list");
         check(combined.at(now.plusHours(3)).stream().noneMatch(row -> row.event != null), "ended appointment drops out");
-        check("get_events".equals(TodoProbe.calendarMessage("calendar.test", now, now.plusDays(1)).get("service")), "calendar API request");
+        check("get_events".equals(TodoPlugin.calendarMessage("calendar.test", now, now.plusDays(1)).get("service")), "calendar API request");
 
-        TodoProbe plugin = new TodoProbe(new TodoProbe.PollTimer() {
+        TodoPlugin plugin = new TodoPlugin(new TodoPlugin.PollTimer() {
             public void schedule(Runnable task, long delay) { throw new AssertionError("healthy to-do subscription does not poll"); }
             public void cancel(Runnable task) { }
         }, false, false);
@@ -173,7 +173,7 @@ public final class TodoProbeTest {
         boolean[] revoked = {false};
         boolean[] touchable = {false};
         int[] actions = {0};
-        java.lang.reflect.Field shownTap = TodoProbe.class.getDeclaredField("shownTap");
+        java.lang.reflect.Field shownTap = TodoPlugin.class.getDeclaredField("shownTap");
         shownTap.setAccessible(true);
         PluginHost host = (PluginHost) Proxy.newProxyInstance(PluginHost.class.getClassLoader(),
             new Class<?>[] {PluginHost.class}, (proxy, method, values) -> {
@@ -332,7 +332,7 @@ public final class TodoProbeTest {
         check(actions[0] == 1, "tap ignored after stop");
         pending[0].onResult(true, response(Collections.emptyList()), null);
         Runnable[] scheduled = {null};
-        TodoProbe calendarProbe = new TodoProbe(new TodoProbe.PollTimer() {
+        TodoPlugin calendarPlugin = new TodoPlugin(new TodoPlugin.PollTimer() {
             public void schedule(Runnable task, long delay) { check(delay == 60_000, "calendar poll interval"); scheduled[0] = task; }
             public void cancel(Runnable task) { if (scheduled[0] == task) scheduled[0] = null; }
         });
@@ -361,39 +361,39 @@ public final class TodoProbeTest {
                 else if (method.getName().equals("status")) status[0] = (String) values[0];
                 return null;
             });
-        calendarProbe.start(calendarHost, calendarConfig);
-        calendarProbe.execute("preview", Collections.emptyMap());
+        calendarPlugin.start(calendarHost, calendarConfig);
+        calendarPlugin.execute("preview", Collections.emptyMap());
         check(watch[0] != null && agendaReads[0] == 1, "calendar gets seed read and subscription");
         Map<String, Object> notification = new HashMap<>();
         notification.put("type", "event");
         notification.put("event", Collections.singletonMap("events", Collections.emptyList()));
         String watchEvent = "ks.ha.subscription." + watch[0];
-        calendarProbe.onEvent(watchEvent, notification);
+        calendarPlugin.onEvent(watchEvent, notification);
         check(status[0].contains("Calendar snapshots: 1 · Calendar updates: 0"), "initial snapshot is not a live update");
-        calendarProbe.onEvent(watchEvent, notification);
+        calendarPlugin.onEvent(watchEvent, notification);
         check(status[0].contains("Calendar updates: 1") && agendaReads[0] == 3, "calendar push triggers a refresh");
         check(scheduled[0] != null, "calendar poll scheduled without an admin trigger");
         Runnable tick = scheduled[0];
         tick.run();
         check(agendaReads[0] == 4 && status[0].contains("Calendar updates: 1"), "poll refreshes without counting as push");
-        calendarProbe.execute("hide", Collections.emptyMap());
+        calendarPlugin.execute("hide", Collections.emptyMap());
         scheduled[0] = null;
         tick.run();
-        calendarProbe.onEvent(watchEvent, notification);
+        calendarPlugin.onEvent(watchEvent, notification);
         check(agendaReads[0] == 4 && scheduled[0] == null, "old calendar push and timer ignored after hide");
         check(!agendaShown[0], "default empty policy hides the card");
         calendarConfig.put("whenEmpty", "Nothing to show");
-        calendarProbe.configure(calendarConfig);
-        calendarProbe.execute("preview", Collections.emptyMap());
+        calendarPlugin.configure(calendarConfig);
+        calendarPlugin.execute("preview", Collections.emptyMap());
         check(agendaShown[0], "generic empty message displays with no agenda events or to-dos");
         failAgenda[0] = true;
-        calendarProbe.onEvent("ks.ha.subscription." + watch[0], notification);
-        java.lang.reflect.Field shownWarning = TodoProbe.class.getDeclaredField("shownWarning");
+        calendarPlugin.onEvent("ks.ha.subscription." + watch[0], notification);
+        java.lang.reflect.Field shownWarning = TodoPlugin.class.getDeclaredField("shownWarning");
         shownWarning.setAccessible(true);
-        check(agendaShown[0] && !((String) shownWarning.get(calendarProbe)).isEmpty(),
+        check(agendaShown[0] && !((String) shownWarning.get(calendarPlugin)).isEmpty(),
             "failed calendar read shows a warning instead of the empty result");
-        calendarProbe.stop();
+        calendarPlugin.stop();
         testTodoFallback();
-        System.out.println("TodoProbeTest passed");
+        System.out.println("TodoPluginTest passed");
     }
 }

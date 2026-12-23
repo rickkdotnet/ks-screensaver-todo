@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted for Screensaver To-do from Screensaver Agenda by jtscott:
 // https://github.com/jtscott/ks-screensaver-agenda
-package todoprobe.ks;
+package screensavertodo.ks;
 
 // Ported from jtscott/ks-screensaver-agenda (Apache-2.0).
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package todoprobe.ks;
+package screensavertodo.ks;
 
 import java.util.Map;
 import me.jxl.kiosk.plugins.OverlaySpec;

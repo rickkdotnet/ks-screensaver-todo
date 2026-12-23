@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-package todoprobe.ks;
+package screensavertodo.ks;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -9,7 +9,7 @@ import java.util.Map;
 import me.jxl.kiosk.plugins.KioskPlugin;
 import me.jxl.kiosk.plugins.PluginHost;
 
-public final class TodoProbe implements KioskPlugin {
+public final class TodoPlugin implements KioskPlugin {
     private static final String KEY = "todo_preview";
     private static final String SAVER = "screensaver.state";
     private static final String HA_ENTITY = "ha.entity.";
@@ -283,9 +283,9 @@ public final class TodoProbe implements KioskPlugin {
     private Runnable poll;
     private final boolean sendStatus;
     private final HaRequests requests;
-    public TodoProbe() { this(androidTimer(), false, true); }
-    TodoProbe(PollTimer timer) { this(timer, true, false); }
-    TodoProbe(PollTimer timer, boolean sendStatus, boolean paceRequests) {
+    public TodoPlugin() { this(androidTimer(), false, true); }
+    TodoPlugin(PollTimer timer) { this(timer, true, false); }
+    TodoPlugin(PollTimer timer, boolean sendStatus, boolean paceRequests) {
         this.timer = timer;
         this.sendStatus = sendStatus;
         requests = paceRequests ? new HaRequests(timer, this) : null;
@@ -475,12 +475,12 @@ public final class TodoProbe implements KioskPlugin {
 
     private final class Tap implements Runnable {
         @Override public void run() {
-            synchronized (TodoProbe.this) {
+            synchronized (TodoPlugin.this) {
                 PluginHost session = host;
                 if (session == null || shownTap != this || preview || !eligible()) return;
                 try {
                     session.runAction("tapAction", (ok, data, error) -> {
-                        synchronized (TodoProbe.this) {
+                        synchronized (TodoPlugin.this) {
                             if (!ok && host == session && shownTap == this) session.log("Tap action failed: " + error);
                         }
                     });

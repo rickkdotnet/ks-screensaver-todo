@@ -1,4 +1,4 @@
-package todoprobe.ks;
+package screensavertodo.ks;
 
 import java.util.Locale;
 
