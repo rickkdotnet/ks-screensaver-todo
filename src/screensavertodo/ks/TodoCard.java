@@ -2,7 +2,13 @@
 package screensavertodo.ks;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -27,6 +33,7 @@ final class TodoCard extends LinearLayout {
     private final CombinedRows rows;
     private final String empty, warning;
     private final int ink, muted;
+    private final Paint vignette;
     private final Runnable tick = this::update;
 
     TodoCard(Context context, KsTheme theme, CombinedRows rows, String empty, String warning, TodoDisplay style, Runnable tap) {
@@ -40,16 +47,61 @@ final class TodoCard extends LinearLayout {
         ink = style.night == null ? Color.WHITE : style.night[0];
         muted = style.night == null ? 0xFFD0D0D0 : ink;
         setOrientation(VERTICAL);
-        GradientDrawable glass = new GradientDrawable();
-        glass.setColor(style.glass());
-        glass.setCornerRadius(dp(theme.radiusCard()));
-        setBackground(glass);
+        vignette = style.vignette() ? new Paint(Paint.ANTI_ALIAS_FLAG) : null;
+        if (vignette == null) {
+            GradientDrawable glass = new GradientDrawable();
+            glass.setColor(style.glass());
+            glass.setCornerRadius(dp(theme.radiusCard()));
+            setBackground(glass);
+        } else {
+            setWillNotDraw(false);
+        }
         if (tap != null) setOnClickListener(view -> tap.run());
         drawContent();
     }
 
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); schedule(); }
     @Override protected void onDetachedFromWindow() { removeCallbacks(tick); super.onDetachedFromWindow(); }
+    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        if (vignette == null || width <= 0 || height <= 0) return;
+        int color = style.glass();
+        if (style.widgetCorner()) {
+            String corner = style.text("corner", "Top left");
+            int x = corner.endsWith("right") ? width : 0;
+            int y = corner.startsWith("Bottom") ? height : 0;
+            Matrix frame = new Matrix();
+            frame.setScale(width, height);
+            frame.postTranslate(x, y);
+            // Mirror the stock widget's opacity stops inside the plugin overlay bounds.
+            int midway = (color & 0x00FFFFFF) | (Math.round((color >>> 24) * .75f) << 24);
+            RadialGradient fade = new RadialGradient(0f, 0f, 1f,
+                new int[] {color, midway, color & 0x00FFFFFF}, new float[] {0f, .4f, 1f}, Shader.TileMode.CLAMP);
+            fade.setLocalMatrix(frame);
+            vignette.setShader(fade);
+            return;
+        }
+        RadialGradient fade = new RadialGradient(0f, 0f, 1f,
+            new int[] {color, color, color & 0x00FFFFFF}, new float[] {0f, 0.25f, 1f}, Shader.TileMode.CLAMP);
+        Matrix bounds = new Matrix();
+        // Fade equally over each dimension, regardless of the aspect ratio.
+        bounds.setScale(width, height);
+        fade.setLocalMatrix(bounds);
+        vignette.setShader(fade);
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (vignette != null && vignette.getShader() != null) {
+            if (style.widgetCorner()) {
+                canvas.drawRect(0, 0, getWidth(), getHeight(), vignette);
+            } else {
+                int radius = dp(theme.radiusCard());
+                canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, vignette);
+            }
+        }
+    }
+
     private void schedule() { postDelayed(tick, 60_000 - System.currentTimeMillis() % 60_000 + 250); }
     private void update() {
         if (!isAttachedToWindow()) return;
@@ -58,7 +110,7 @@ final class TodoCard extends LinearLayout {
     }
 
     @Override protected void onMeasure(int width, int height) {
-        int limit = style.number("maxWidth", 0, 0, 4096);
+        int limit = style.maxWidth();
         int mode = MeasureSpec.getMode(width);
         if (limit > 0) {
             int px = Math.max(1, Math.round(limit * getResources().getDisplayMetrics().density));
@@ -74,7 +126,12 @@ final class TodoCard extends LinearLayout {
         removeAllViews();
         if (visible.isEmpty() && empty.isEmpty() && warning.isEmpty()) { setVisibility(GONE); return; }
         setVisibility(VISIBLE);
-        setPadding(dp(18), dp(16), dp(22), dp(16));
+        if (style.widgetCorner()) {
+            int inset = Math.round(TodoDisplay.WIDGET_PADDING_DP * getResources().getDisplayMetrics().density);
+            setPadding(inset, inset, inset, inset);
+        } else {
+            setPadding(dp(18), dp(16), dp(22), dp(16));
+        }
         if (!warning.isEmpty()) addView(label(warning, "detailSize", 14, 500, ink, 3), below(0));
         if (visible.isEmpty()) {
             if (!empty.isEmpty()) addView(label(empty, "eventSize", 17, 500, ink, 3), below(0));
@@ -185,7 +242,7 @@ final class TodoCard extends LinearLayout {
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int requested = style.number("maxWidth", 0, 0, 4096);
+            int requested = style.maxWidth();
             int width = requested == 0 ? dp(400) : theme.px(requested);
             if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
                 width = Math.min(width, MeasureSpec.getSize(widthSpec));
@@ -228,12 +285,21 @@ final class TodoCard extends LinearLayout {
     private TextView label(String value, String key, int fallback, int weight, int color, int lines) {
         TextView view = new TextView(getContext());
         view.setText(value);
-        view.setTextSize(style.number(key, fallback, 8, 60) * style.scale);
-        view.setTypeface(theme.typeface(weight));
+        view.setTextSize(style.textSize(key, fallback) * style.scale);
+        int chosenWeight = style.fontWeight(weight);
+        String family = style.systemFont();
+        if (family == null) {
+            view.setTypeface(theme.typeface(chosenWeight));
+        } else if (android.os.Build.VERSION.SDK_INT >= 28) {
+            view.setTypeface(Typeface.create(Typeface.create(family, Typeface.NORMAL), chosenWeight, false));
+        } else {
+            view.setTypeface(Typeface.create(family, chosenWeight >= 600 ? Typeface.BOLD : Typeface.NORMAL));
+        }
         view.setTextColor(style.textColor(key, color));
-        if (Boolean.TRUE.equals(style.values.get("textShadow"))) {
-            int alpha = style.shadowAlpha();
-            if (alpha > 0) view.setShadowLayer(dp(3), 0, dp(1), alpha << 24);
+        if (style.flag("textShadow")) {
+            float density = getResources().getDisplayMetrics().density;
+            view.setShadowLayer(TodoDisplay.WIDGET_SHADOW_BLUR_DP * density, 0,
+                TodoDisplay.WIDGET_SHADOW_Y_DP * density, TodoDisplay.WIDGET_SHADOW_COLOR);
         }
         view.setIncludeFontPadding(false);
         if (android.os.Build.VERSION.SDK_INT >= 28) {

@@ -111,7 +111,7 @@ final class AgendaSettings {
     final boolean relativeTime;
     final int titleLines;
     /** Text sizes in sp, before Size scales the whole card. */
-    final int titleSize, weekdaySize, daySize, monthSize, headingSize, eventSize, detailSize, relativeSize;
+    final int titleSize, weekdaySize, daySize, monthSize, headingSize, eventSize, detailSize;
     /** What the card was built from; equal values mean an equal card. */
     private final Map<String, Object> values;
 
@@ -126,7 +126,7 @@ final class AgendaSettings {
         String ownMessage = string(values.get("emptyMessage"), "");
         if ("Custom".equals(whenEmpty)) emptyMessage = ownMessage.isEmpty() ? null : ownMessage;
         else emptyMessage = whenEmpty.isEmpty() || "Hide the card".equals(whenEmpty) ? null : whenEmpty;
-        clock24 = "24-hour".equals(values.get("clock"));
+        clock24 = !"12-hour".equals(values.get("clock"));
         anchor = anchor(values.get("corner"));
         custom = "Custom".equals(values.get("corner"));
         x = number(values.get("x"), 24, 0, 4096);
@@ -144,8 +144,8 @@ final class AgendaSettings {
         tapCommand = "Open Kiosk Satellite's calendar".equals(tap) ? "openCalendar" : openApp && !app.isEmpty() ? "launchApp" : null;
         if (!openApp) this.values.remove("app");
         scale = number(values.get("scale"), 100, 60, 200);
-        maxWidth = number(values.get("maxWidth"), 0, 0, 4096);
-        opacity = number(values.get("opacity"), 55, 0, 90);
+        maxWidth = number(values.get("maxWidth"), 320, 0, 4096);
+        opacity = number(values.get("opacity"), 50, 0, 90);
         dateColumn = flag(values.get("dateColumn"), true);
         dateAlign = "Left".equals(values.get("dateAlign")) || "Right".equals(values.get("dateAlign")) ? (String) values.get("dateAlign") : "Center";
         accentBar = flag(values.get("accentBar"), true);
@@ -156,11 +156,10 @@ final class AgendaSettings {
         titleSize = number(values.get("titleSize"), 12, 8, 30);
         weekdaySize = number(values.get("weekdaySize"), 15, 8, 30);
         daySize = number(values.get("daySize"), 34, 12, 60);
-        monthSize = number(values.get("monthSize"), 13, 8, 30);
+        monthSize = weekdaySize;
         headingSize = number(values.get("headingSize"), 13, 8, 30);
         eventSize = number(values.get("eventSize"), 17, 8, 36);
         detailSize = number(values.get("detailSize"), 14, 8, 30);
-        relativeSize = number(values.get("relativeSize"), 14, 8, 30);
     }
 
     static AgendaSettings parse(Map<String, Object> values) {

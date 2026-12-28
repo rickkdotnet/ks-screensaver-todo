@@ -27,7 +27,8 @@ The plugin ID is `screensaver-todo`.
 1. Under **To-do**, add up to six Home Assistant `todo.*` lists. Leave it empty if you only want calendar events.
 2. Under **Agenda**, add up to six Home Assistant calendars. Both sections support per-source labels, colors, and filters.
 3. Under **General**, set the clock format and what happens when neither section has anything to display.
-4. Under **Display**, optionally select a **Visibility switch** (`switch.*` or `input_boolean.*`): the card is allowed only while it is on. Optionally select a **Tap action** from Kiosk Satellite's action picker. With no action set, touches pass through; previews never run actions.
+4. Under **Visibility**, optionally select a Home Assistant switch (`switch.*` or `input_boolean.*`). The card is allowed only while the switch is on.
+5. Under **Tap Actions**, optionally choose an action. If none is selected, tapping the card opens Kiosk Satellite's built-in calendar. Choose **Normal screensaver behavior** to pass taps through instead. The action picker is hidden in that mode. Preview taps never run actions.
 5. Use **Show preview** to check the layout. Use **Layout** to adjust the position, scale and maximum width.
 
 ## Data and behavior

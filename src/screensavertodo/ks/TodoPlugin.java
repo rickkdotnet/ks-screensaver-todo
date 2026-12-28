@@ -541,8 +541,9 @@ public final class TodoPlugin implements KioskPlugin {
                         return;
                     }
                     Object action = display.get("tapAction");
-                    Tap tap = !preview && action instanceof Map<?, ?> && !((Map<?, ?>) action).isEmpty()
-                        ? new Tap() : null;
+                    boolean customAction = action instanceof Map<?, ?> && !((Map<?, ?>) action).isEmpty();
+                    boolean passThrough = "Normal screensaver behavior".equals(display.get("tapBehavior"));
+                    Tap tap = preview || passThrough ? null : new Tap(customAction);
                     nextOverlayAt = now + 200;
                     host.showOverlay(KEY, style.spec(tap != null), (context, theme) -> new TodoCard(context, theme, rows, empty, warning, style, tap));
                     shownTap = tap;
@@ -567,16 +568,20 @@ public final class TodoPlugin implements KioskPlugin {
     }
 
     private final class Tap implements Runnable {
+        private final boolean customAction;
+        Tap(boolean customAction) { this.customAction = customAction; }
         @Override public void run() {
             synchronized (TodoPlugin.this) {
                 PluginHost session = host;
                 if (session == null || shownTap != this || preview || !eligible()) return;
                 try {
-                    session.runAction("tapAction", (ok, data, error) -> {
+                    PluginHost.CommandCallback callback = (ok, data, error) -> {
                         synchronized (TodoPlugin.this) {
                             if (!ok && host == session && shownTap == this) session.log("Tap action failed: " + error);
                         }
-                    });
+                    };
+                    if (customAction) session.runAction("tapAction", callback);
+                    else session.executeCommand("openCalendar", Collections.emptyMap(), callback);
                 } catch (RuntimeException ex) {
                     session.log("Could not start tap action: " + ex.getClass().getSimpleName());
                 }

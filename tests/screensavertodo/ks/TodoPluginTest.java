@@ -91,7 +91,34 @@ public final class TodoPluginTest {
         probe.stop();
     }
 
+    private static void testVignette() {
+        Map<String, Object> values = new HashMap<>();
+        check(new TodoDisplay(values, null).vignette(), "vignette is on by default");
+        values.put("vignette", false);
+        check(!new TodoDisplay(values, null).vignette(), "saved off setting keeps the solid background");
+        check(new TodoDisplay(values, null).spec().inset() == 24, "plain card retains its inset");
+        values.put("vignette", true);
+        check(new TodoDisplay(values, null).spec().inset() == 0, "corner vignette starts at the screen edge");
+        TodoDisplay custom = new TodoDisplay(Map.of("vignette", true, "corner", "Custom", "x", 37), null);
+        check(!custom.widgetCorner() && custom.spec().offsetX() == 37, "custom placement remains independent");
+        check(new TodoDisplay(values, null).vignette(), "explicitly enabled vignette is drawn");
+        TodoDisplay night = new TodoDisplay(values, new int[] {0xFFFFFFFF, 0xFF123456});
+        check(night.vignette() && night.glass() == 0x80123456, "vignette reuses night color and opacity");
+        values.put("opacity", 0);
+        check(!new TodoDisplay(values, null).vignette(), "zero opacity stays transparent");
+    }
+
     public static void main(String[] args) throws ReflectiveOperationException {
+        testVignette();
+        TodoDisplay dateSize = new TodoDisplay(Map.of("weekdaySize", 18, "monthSize", 12), null);
+        check(dateSize.textSize("weekdaySize", 15) == 18 && dateSize.textSize("monthSize", 13) == 18,
+            "weekday and month share the retained weekday setting");
+        TodoDisplay defaults = new TodoDisplay(Map.of(), null);
+        check(defaults.spec().anchor().equals(me.jxl.kiosk.plugins.OverlaySpec.TOP_LEFT), "default position is top left");
+        check(new TodoDisplay(Map.of("corner", "Top right"), null).spec().anchor()
+            .equals(me.jxl.kiosk.plugins.OverlaySpec.TOP_RIGHT), "saved top-right position still works");
+        check(defaults.formatTime(java.time.LocalTime.of(13, 30)).equals("13:30"), "default task clock is 24-hour");
+        check(AgendaSettings.parse(Map.of()).clock24, "default calendar clock is 24-hour");
         testRequestPacing();
         Map<String, Object> colors = new HashMap<>();
         colors.put("customTextColors", true);
@@ -111,12 +138,24 @@ public final class TodoPluginTest {
         check(new TodoDisplay(colors, new int[] {1, 2}).textColor("weekdaySize", 1) == 1, "night color takes priority");
         check(new TodoDisplay(Collections.emptyMap(), null).textColor("weekdaySize", 2) == 2, "default color preserved");
         check(dateLabels.today().equals("Today") && dateLabels.month(sample).equals("Mar"), "English labels on any system locale");
-        check(new TodoDisplay(Collections.singletonMap("shadowStrength", 0), null).shadowAlpha() == 0, "no shadow at 0 percent");
-        check(new TodoDisplay(Collections.singletonMap("shadowStrength", 100), null).shadowAlpha() == 255, "full shadow at 100 percent");
+        check(TodoDisplay.WIDGET_SHADOW_COLOR == 0xDD000000 && TodoDisplay.WIDGET_SHADOW_BLUR_DP == 4f
+            && TodoDisplay.WIDGET_SHADOW_Y_DP == 2f, "matches stock widget shadow parameters");
+        check(defaults.flag("textShadow") && !new TodoDisplay(Map.of("textShadow", false), null).flag("textShadow"),
+            "text shadow defaults on but can be disabled");
+        check(defaults.systemFont() == null && defaults.fontWeight(500) == 500, "theme font and role weight by default");
+        TodoDisplay type = new TodoDisplay(Map.of("fontFamily", "Condensed", "fontWeight", "Black"), null);
+        check("sans-serif-condensed".equals(type.systemFont()) && type.fontWeight(400) == 900
+            && type.fontWeight(700) == 900, "chosen family and weight override role defaults");
         check(new TodoDisplay(Collections.singletonMap("undatedOrder", "Above"), null).undatedFirst(), "English above setting");
         check(new TodoDisplay(Collections.singletonMap("maxWidth", 600), null).spec().width() == 600,
             "configured width is requested from the kiosk host");
-        check(new TodoDisplay(Collections.emptyMap(), null).spec().width() == -1,
+        check(defaults.spec().width() == 320, "default maximum width is 320 dp");
+        TodoDisplay sharedSize = new TodoDisplay(Map.of("detailSize", 21, "relativeSize", 12,
+            "customTextColors", true, "relativeColor", "#123456"), null);
+        check(sharedSize.textSize("detailSize", 14) == 21 && sharedSize.textSize("relativeSize", 14) == 21,
+            "countdown uses the detail size even if an old countdown size is present");
+        check(sharedSize.textColor("relativeSize", 0) == 0xFF123456, "countdown color remains independent");
+        check(new TodoDisplay(Map.of("maxWidth", 0), null).spec().width() == -1,
             "zero width preserves content sizing");
         Map<String, String> rule = new HashMap<>();
         rule.put("mode", "Contains");
@@ -175,6 +214,7 @@ public final class TodoPluginTest {
         int[] hides = {0};
         boolean[] revoked = {false};
         boolean[] touchable = {false};
+        int[] calendarOpens = {0};
         int[] actions = {0};
         java.lang.reflect.Field shownTap = TodoPlugin.class.getDeclaredField("shownTap");
         shownTap.setAccessible(true);
@@ -201,6 +241,13 @@ public final class TodoPluginTest {
                         shown[0] = true;
                         touchable[0] = ((me.jxl.kiosk.plugins.OverlaySpec) values[1]).touchable();
                         break;
+                    case "executeCommand":
+                        if ("isScreensaverActive".equals(values[0]) || "getScreensaverAppearance".equals(values[0])) break;
+                        check("openCalendar".equals(values[0]) && ((Map<?, ?>) values[1]).isEmpty(),
+                            "tap opens the built-in calendar with no arguments");
+                        calendarOpens[0]++;
+                        ((PluginHost.CommandCallback) values[2]).onResult(true, null, null);
+                        break;
                     case "runAction":
                         check("tapAction".equals(values[0]), "dispatch only the native saved action key");
                         actions[0]++;
@@ -212,7 +259,8 @@ public final class TodoPluginTest {
                 }
                 return null;
             });
-        Map<String, Object> taskConfig = Map.of("lists", List.of(Map.of("entity", "todo.grocery")));
+        Map<String, Object> taskConfig = Map.of("lists", List.of(Map.of("entity", "todo.grocery")),
+            "tapAction", Map.of(), "tapCalendarFallback", false); // Obsolete switch must not suppress the empty-picker fallback.
         plugin.start(host, Map.of("entity", "todo.grocery", "lists", Collections.emptyList()));
         plugin.onEvent("ks.screensaver.state", Map.of("active", true));
         check(reads[0] == 0 && subscription[0] == null && !shown[0], "empty lists ignore the retired default entity");
@@ -228,7 +276,10 @@ public final class TodoPluginTest {
         plugin.onEvent("ks.screensaver.state", Collections.singletonMap("active", true));
         pending[0].onResult(true, response(Collections.singletonList(item("Visible", ""))), null);
         check(shown[0], "active screensaver displays tasks");
-        check(!touchable[0] && shownTap.get(plugin) == null, "unset action leaves card passive");
+        check(touchable[0] && shownTap.get(plugin) != null && calendarOpens[0] == 0,
+            "default tap is armed without opening the calendar");
+        ((Runnable) shownTap.get(plugin)).run();
+        check(calendarOpens[0] == 1 && actions[0] == 0, "default tap opens calendar, not a saved action");
         check(subscription[0] != null, "subscribed while visible");
         String push = "ks.ha.subscription." + subscription[0];
         int beforeShows = shows[0];
@@ -323,9 +374,18 @@ public final class TodoPluginTest {
         Runnable tap = (Runnable) shownTap.get(plugin);
         check(touchable[0] && tap != null && actions[0] == 0, "configured action enables touch without dispatching");
         tap.run();
-        check(actions[0] == 1, "visible tap runs saved action once");
+        check(actions[0] == 1 && calendarOpens[0] == 1, "saved action overrides the calendar fallback");
+        Map<String, Object> passive = new HashMap<>(actionConfig);
+        passive.put("tapBehavior", "Normal screensaver behavior");
+        plugin.configure(passive);
+        pending[0].onResult(true, response(List.of(item("Passive", ""))), null);
+        check(shown[0] && !touchable[0] && shownTap.get(plugin) == null,
+            "normal screensaver behavior passes taps through even with a saved action");
+        tap.run();
+        check(actions[0] == 1 && calendarOpens[0] == 1, "old tap cannot dispatch after enabling passthrough");
         plugin.configure(actionConfig);
         pending[0].onResult(true, response(List.of(item("Replacement", ""))), null);
+        check(touchable[0] && shownTap.get(plugin) != null, "switching back restores the saved action");
         tap.run();
         check(actions[0] == 1, "stale tap ignored after reconfigure");
         Runnable latestTap = (Runnable) shownTap.get(plugin);

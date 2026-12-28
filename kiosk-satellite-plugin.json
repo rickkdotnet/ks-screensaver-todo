@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "screensaver-todo",
   "name": "Screensaver To-do",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "icon": "icon.png",
   "minAndroidSdk": 26,
   "minAppVersion": "2026.12.29",
@@ -14,14 +14,15 @@
   "capabilities": [
     "overlay",
     "ha",
-    "host.read"
+    "host.read",
+    "host.control"
   ],
   "settings": [
     {
       "key": "clock",
       "type": "select",
       "title": "Clock format",
-      "default": "12-hour",
+      "default": "24-hour",
       "options": [
         "12-hour",
         "24-hour"
@@ -54,23 +55,6 @@
         "equals": "Custom"
       },
       "description": "Message to show when there is nothing to display."
-    },
-    {
-      "key": "tapAction",
-      "type": "action",
-      "title": "Tap action",
-      "default": {},
-      "group": "Display",
-      "description": "Run a Kiosk Satellite action when you tap the screensaver card. Leave unset to pass taps through. Preview does not run actions."
-    },
-    {
-      "key": "visibilitySwitch",
-      "type": "entity",
-      "title": "Visibility switch (Home Assistant)",
-      "domains": ["switch", "input_boolean"],
-      "default": "",
-      "group": "Display",
-      "description": "Optional: choose an ESPHome switch.* or a Home Assistant input_boolean.*. On allows this card; off or unavailable hides it. Clear to use normal behavior."
     },
     {
       "key": "lists",
@@ -305,7 +289,7 @@
       "type": "boolean",
       "title": "Date column",
       "default": true,
-      "group": "Display",
+      "group": "Appearance",
       "description": "Group dated to-dos by deadline with a date column instead of headings."
     },
     {
@@ -318,7 +302,7 @@
         "Center",
         "Right"
       ],
-      "group": "Display",
+      "group": "Appearance",
       "visibleWhen": {
         "key": "dateColumn",
         "equals": true
@@ -329,7 +313,7 @@
       "key": "undatedHeading",
       "type": "string",
       "title": "Heading for to-dos without a deadline",
-      "group": "Display",
+      "group": "Appearance",
       "default": "",
       "description": "Leave empty to hide the heading."
     },
@@ -337,7 +321,7 @@
       "key": "undatedOrder",
       "type": "select",
       "title": "To-dos without a deadline",
-      "group": "Display",
+      "group": "Appearance",
       "options": [
         "Above",
         "Below"
@@ -350,7 +334,7 @@
       "type": "boolean",
       "title": "Accent bar",
       "default": true,
-      "group": "Display",
+      "group": "Appearance",
       "description": "A line beside each to-do in its list color."
     },
     {
@@ -358,7 +342,7 @@
       "type": "boolean",
       "title": "Clock icon",
       "default": true,
-      "group": "Display",
+      "group": "Appearance",
       "description": "Show an icon before the deadline time."
     },
     {
@@ -366,14 +350,14 @@
       "type": "boolean",
       "title": "Relative deadline",
       "default": true,
-      "group": "Display",
+      "group": "Appearance",
       "description": "Shows when a to-do is due or overdue."
     },
     {
       "key": "relativeRight",
       "type": "boolean",
       "title": "Right-align relative time",
-      "group": "Display",
+      "group": "Appearance",
       "default": false,
       "visibleWhen": {
         "key": "relativeTime",
@@ -384,11 +368,28 @@
       "key": "textShadow",
       "type": "boolean",
       "title": "Text shadow",
-      "group": "Display",
-      "default": false,
-      "description": "Add a dark drop shadow to all text on the card."
+      "group": "Appearance",
+      "default": true,
+      "description": "Use the same black text shadow as the built-in screensaver widgets."
     },
-
+    {
+      "key": "fontFamily",
+      "type": "select",
+      "title": "Font family",
+      "default": "Rubik",
+      "options": ["Rubik", "System", "Condensed", "Serif", "Monospace", "Casual", "Cursive"],
+      "group": "Appearance",
+      "description": "Rubik uses Kiosk Satellite’s theme font. Other choices use Android font families."
+    },
+    {
+      "key": "fontWeight",
+      "type": "select",
+      "title": "Font weight",
+      "default": "Default",
+      "options": ["Default", "Light", "Regular", "Medium", "Bold", "Black"],
+      "group": "Appearance",
+      "description": "Default keeps the individual weights for headers and details. A named weight applies to all text."
+    },
     {
       "key": "titleLines",
       "type": "number",
@@ -397,20 +398,119 @@
       "min": 1,
       "max": 3,
       "step": 1,
-      "group": "Display",
+      "group": "Appearance",
       "description": "How long titles fit: 1 keeps each title on one line and ends it with an ellipsis (…) when it runs out of room; 2 or 3 let it wrap to that many lines first."
+    },
+    {
+      "key": "corner",
+      "type": "select",
+      "title": "Position",
+      "default": "Top left",
+      "options": [
+        "Top left",
+        "Top middle",
+        "Top right",
+        "Left middle",
+        "Center",
+        "Right middle",
+        "Bottom left",
+        "Bottom middle",
+        "Bottom right",
+        "Custom"
+      ],
+      "group": "Layout",
+      "description": "Position of the to-do overlay. Choose Custom for exact coordinates."
+    },
+    {
+      "key": "x",
+      "type": "number",
+      "title": "X",
+      "default": 24,
+      "min": 0,
+      "max": 4096,
+      "step": 1,
+      "unit": "dp",
+      "input": "field",
+      "group": "Layout",
+      "visibleWhen": {
+        "key": "corner",
+        "equals": "Custom"
+      },
+      "description": "From the left edge of the screen to the card, in dp. Kiosk Satellite stops the card at the screen edge, so a value too large for the screen leaves it against the far side."
+    },
+    {
+      "key": "y",
+      "type": "number",
+      "title": "Y",
+      "default": 24,
+      "min": 0,
+      "max": 4096,
+      "step": 1,
+      "unit": "dp",
+      "input": "field",
+      "group": "Layout",
+      "visibleWhen": {
+        "key": "corner",
+        "equals": "Custom"
+      },
+      "description": "From the top edge of the screen to the card, in dp. Kiosk Satellite stops the card at the screen edge, so a value too large for the screen leaves it against the far side."
+    },
+    {
+      "key": "scale",
+      "type": "number",
+      "title": "Size",
+      "default": 100,
+      "min": 60,
+      "max": 200,
+      "step": 10,
+      "unit": "%",
+      "group": "Layout",
+      "description": "Scales the whole card, text sizes included."
+    },
+    {
+      "key": "maxWidth",
+      "type": "number",
+      "title": "Maximum width",
+      "default": 320,
+      "min": 0,
+      "max": 4096,
+      "step": 1,
+      "unit": "dp",
+      "input": "field",
+      "group": "Layout",
+      "description": "Requested card width in dp, limited by available screen space. 0 uses the standard agenda-style to-do column, limited by available screen space."
+    },
+    {
+      "key": "opacity",
+      "type": "number",
+      "title": "Background opacity",
+      "default": 50,
+      "min": 0,
+      "max": 90,
+      "step": 5,
+      "unit": "%",
+      "group": "Layout",
+      "description": "How dark the card behind the text is. 0 draws text only."
+    },
+    {
+      "key": "vignette",
+      "type": "boolean",
+      "title": "Background vignette",
+      "default": true,
+      "group": "Layout",
+      "description": "Replace the solid background with a soft fade. At a corner position, the fade starts at the screen edge and matches the built-in widgets’ padding. Background opacity controls its strength."
     },
     {
       "key": "weekdaySize",
       "type": "number",
-      "title": "Weekday",
+      "title": "Weekday and month",
       "default": 15,
       "min": 8,
       "max": 30,
       "step": 1,
       "unit": "sp",
       "group": "Text sizes",
-      "description": "Wed in the date column.",
+      "description": "Shared size for the weekday and month in the date column.",
       "visibleWhen": {
         "key": "dateColumn",
         "equals": true
@@ -427,22 +527,6 @@
       "unit": "sp",
       "group": "Text sizes",
       "description": "21 in the date column.",
-      "visibleWhen": {
-        "key": "dateColumn",
-        "equals": true
-      }
-    },
-    {
-      "key": "monthSize",
-      "type": "number",
-      "title": "Month",
-      "default": 13,
-      "min": 8,
-      "max": 30,
-      "step": 1,
-      "unit": "sp",
-      "group": "Text sizes",
-      "description": "OCT in the date column.",
       "visibleWhen": {
         "key": "dateColumn",
         "equals": true
@@ -479,30 +563,14 @@
     {
       "key": "detailSize",
       "type": "number",
-      "title": "Deadline and description",
+      "title": "Deadline, countdown and description",
       "default": 14,
       "min": 8,
       "max": 30,
       "step": 1,
       "unit": "sp",
       "group": "Text sizes",
-      "description": "Deadline, list name and to-do description."
-    },
-    {
-      "key": "relativeSize",
-      "type": "number",
-      "title": "Relative deadline",
-      "default": 14,
-      "min": 8,
-      "max": 30,
-      "step": 1,
-      "unit": "sp",
-      "group": "Text sizes",
-      "description": "Size of the relative deadline.",
-      "visibleWhen": {
-        "key": "relativeTime",
-        "equals": true
-      }
+      "description": "Shared size for the deadline, relative deadline, list name and description."
     },
     {
       "key": "customTextColors",
@@ -590,95 +658,31 @@
       }
     },
     {
-      "key": "corner",
+      "key": "tapBehavior",
       "type": "select",
-      "title": "Position",
-      "default": "Top right",
-      "options": [
-        "Top left",
-        "Top middle",
-        "Top right",
-        "Left middle",
-        "Center",
-        "Right middle",
-        "Bottom left",
-        "Bottom middle",
-        "Bottom right",
-        "Custom"
-      ],
-      "group": "Layout",
-      "description": "Position of the to-do overlay. Choose Custom for exact coordinates."
+      "title": "Tap behavior",
+      "default": "Run tap action",
+      "options": ["Run tap action", "Normal screensaver behavior"],
+      "group": "Tap Actions",
+      "description": "Use normal screensaver behavior to let taps pass through the card."
     },
     {
-      "key": "x",
-      "type": "number",
-      "title": "X",
-      "default": 24,
-      "min": 0,
-      "max": 4096,
-      "step": 1,
-      "unit": "dp",
-      "input": "field",
-      "group": "Layout",
-      "visibleWhen": {
-        "key": "corner",
-        "equals": "Custom"
-      },
-      "description": "From the left edge of the screen to the card, in dp. Kiosk Satellite stops the card at the screen edge, so a value too large for the screen leaves it against the far side."
+      "key": "tapAction",
+      "type": "action",
+      "title": "Tap action",
+      "default": {},
+      "group": "Tap Actions",
+      "visibleWhen": {"key": "tapBehavior", "equals": "Run tap action"},
+      "description": "Run a Kiosk Satellite action when you tap the screensaver card. Leave unset to open the built-in Kiosk Satellite calendar. Preview does not run actions."
     },
     {
-      "key": "y",
-      "type": "number",
-      "title": "Y",
-      "default": 24,
-      "min": 0,
-      "max": 4096,
-      "step": 1,
-      "unit": "dp",
-      "input": "field",
-      "group": "Layout",
-      "visibleWhen": {
-        "key": "corner",
-        "equals": "Custom"
-      },
-      "description": "From the top edge of the screen to the card, in dp. Kiosk Satellite stops the card at the screen edge, so a value too large for the screen leaves it against the far side."
-    },
-    {
-      "key": "scale",
-      "type": "number",
-      "title": "Size",
-      "default": 100,
-      "min": 60,
-      "max": 200,
-      "step": 10,
-      "unit": "%",
-      "group": "Layout",
-      "description": "Scales the whole card, text sizes included."
-    },
-    {
-      "key": "maxWidth",
-      "type": "number",
-      "title": "Maximum width",
-      "default": 0,
-      "min": 0,
-      "max": 4096,
-      "step": 1,
-      "unit": "dp",
-      "input": "field",
-      "group": "Layout",
-      "description": "Requested card width in dp, limited by available screen space. 0 uses the standard agenda-style to-do column, limited by available screen space."
-    },
-    {
-      "key": "opacity",
-      "type": "number",
-      "title": "Background opacity",
-      "default": 55,
-      "min": 0,
-      "max": 90,
-      "step": 5,
-      "unit": "%",
-      "group": "Layout",
-      "description": "How dark the card behind the text is. 0 draws text only."
+      "key": "visibilitySwitch",
+      "type": "entity",
+      "title": "Visibility switch (Home Assistant)",
+      "domains": ["switch", "input_boolean"],
+      "default": "",
+      "group": "Visibility",
+      "description": "Optional: choose an ESPHome switch.* or a Home Assistant input_boolean.*. On allows this card; off or unavailable hides it. Clear to use normal behavior."
     }
   ],
   "commands": [
@@ -693,13 +697,19 @@
   ],
   "groups": [
     {
+      "title": "General"
+    },
+    {
       "title": "To-do"
     },
     {
       "title": "Agenda"
     },
     {
-      "title": "Display"
+      "title": "Appearance"
+    },
+    {
+      "title": "Layout"
     },
     {
       "title": "Text sizes"
@@ -708,7 +718,10 @@
       "title": "Text colors"
     },
     {
-      "title": "Layout"
+      "title": "Tap Actions"
+    },
+    {
+      "title": "Visibility"
     }
   ]
 }
